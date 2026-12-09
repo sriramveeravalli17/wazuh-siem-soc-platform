@@ -1,0 +1,41 @@
+<!-- Manager ossec.conf additions (merge into /var/ossec/etc/ossec.conf) -->
+
+<!-- Docker events via the docker-listener wodle -->
+<wodle name="docker-listener">
+  <disabled>no</disabled>
+  <interval>10m</interval>
+  <attempts>5</attempts>
+  <run_on_start>yes</run_on_start>
+</wodle>
+
+<!-- Hourly container image integrity check -->
+<wodle name="command">
+  <disabled>no</disabled>
+  <tag>image-integrity</tag>
+  <command>/var/ossec/integrations/check-image-integrity.sh</command>
+  <interval>1h</interval>
+  <ignore_output>no</ignore_output>
+  <run_on_start>yes</run_on_start>
+  <timeout>120</timeout>
+</wodle>
+
+<!-- Falco JSON via journald -->
+<localfile>
+  <log_format>journald</log_format>
+  <location>journald</location>
+  <filter field="_SYSTEMD_UNIT">^falco-modern-bpf.service$</filter>
+</localfile>
+
+<!-- CIS benchmark via SCA -->
+<sca>
+  <enabled>yes</enabled>
+  <scan_on_start>yes</scan_on_start>
+  <interval>12h</interval>
+  <skip_nfs>yes</skip_nfs>
+</sca>
+
+<!-- Keep the archive off: logall_json once produced 4.5 GB with no consumer -->
+<global>
+  <logall>no</logall>
+  <logall_json>no</logall_json>
+</global>
