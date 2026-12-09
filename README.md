@@ -116,7 +116,7 @@ sudo /var/ossec/bin/wazuh-logtest
 # -> rule 100751 (level 10) "DB destructive statement by root"
 ```
 
-Live validation used: `docker run --privileged alpine` (100822), `vssadmin delete shadows /all` in a test VM (100200), `hydra` against a test SSH user (100100 → 100102).
+Validated live: `docker run --privileged alpine` raised rule 100822 end-to-end. Run every other rule through `wazuh-logtest` before deploying.
 
 ---
 
