@@ -1,0 +1,113 @@
+<!--
+  Docker / container-escape detection (CLI path)
+  Requires the auditd rule:  -w /usr/bin/docker -p x -k docker_exec
+  auditd execve arguments land in numbered fields (a0, a1, ...), so PCRE2 matches run
+  against the full log.  Chaining off the stock auditd base rule (80700) is mandatory:
+  a rule using decoded_as for the auditd decoder never fires.
+  MITRE: T1609, T1610, T1611, T1562.001
+-->
+<group name="docker,container_security,">
+
+  <rule id="100821" level="3">
+    <if_sid>80700</if_sid>
+    <field name="audit.key">^docker_exec$</field>
+    <description>Docker CLI executed by auid=$(audit.auid)</description>
+  </rule>
+
+  <rule id="100822" level="12">
+    <if_sid>100821</if_sid>
+    <regex type="pcre2">a\d+="--privileged"</regex>
+    <description>Privileged container started via Docker CLI - container escape risk</description>
+    <mitre>
+      <id>T1611</id>
+      <id>T1610</id>
+    </mitre>
+  </rule>
+
+  <rule id="100823" level="12">
+    <if_sid>100821</if_sid>
+    <regex type="pcre2">a\d+="[^"]*/var/run/docker\.sock</regex>
+    <description>Container started with the Docker socket mounted - full host takeover possible</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100824" level="10">
+    <if_sid>100821</if_sid>
+    <regex type="pcre2">a\d+="--(?:pid|net|network|ipc|uts)(?:=|"\s+a\d+=")host"</regex>
+    <description>Container started sharing a host namespace (pid/net/ipc/uts)</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100825" level="10">
+    <if_sid>100821</if_sid>
+    <regex type="pcre2">a\d+="--cap-add(?:=|"\s+a\d+=")(?:ALL|SYS_ADMIN|SYS_PTRACE|SYS_MODULE|DAC_READ_SEARCH)"</regex>
+    <description>Container started with a dangerous Linux capability added</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100826" level="10">
+    <if_sid>100821</if_sid>
+    <regex type="pcre2">a\d+="(?:/|/etc|/root|/proc|/sys|/boot|/var/lib/docker)(?:/[^":]*)?:/</regex>
+    <description>Container started with a sensitive host path bind-mounted</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100827" level="10">
+    <if_sid>100821</if_sid>
+    <regex type="pcre2">(?:seccomp|apparmor)[=:]unconfined</regex>
+    <description>Container started with seccomp/AppArmor disabled</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100828" level="8">
+    <if_sid>100821</if_sid>
+    <regex type="pcre2">a\d+="exec".*a\d+="(?:/bin/|/usr/bin/)?(?:sh|bash|ash|zsh|dash)"</regex>
+    <description>Interactive shell spawned inside a running container</description>
+    <mitre>
+      <id>T1609</id>
+    </mitre>
+  </rule>
+
+  <rule id="100829" level="10" frequency="10" timeframe="60">
+    <if_matched_sid>100821</if_matched_sid>
+    <regex type="pcre2">a\d+="run"</regex>
+    <description>Mass container deployment: 10+ docker run commands within 60s (possible cryptomining)</description>
+    <mitre>
+      <id>T1496</id>
+      <id>T1610</id>
+    </mitre>
+  </rule>
+
+</group>
+
+<!-- Image integrity: fed by scripts/check-image-integrity.sh via a command wodle -->
+<group name="docker,image_integrity,">
+
+  <rule id="100833" level="13">
+    <match>image_integrity: status=untrusted</match>
+    <description>Running container image is not in the digest allow-list - possible tampered image</description>
+    <mitre>
+      <id>T1525</id>
+      <id>T1610</id>
+    </mitre>
+  </rule>
+
+  <rule id="100834" level="5">
+    <match>image_integrity: status=no_digest</match>
+    <description>Running container uses a locally built image with no registry digest</description>
+    <mitre>
+      <id>T1525</id>
+    </mitre>
+  </rule>
+
+</group>
