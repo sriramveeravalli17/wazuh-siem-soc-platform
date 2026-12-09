@@ -65,6 +65,9 @@ Deployment is **distributed**: manager, indexer and dashboard each run on their 
 | **MITRE ATT&CK**<br/>![MITRE](screenshots/04-mitre-attack.jpg) | **PCI DSS compliance**<br/>![PCI DSS](screenshots/05-pci-dss-compliance.jpg) |
 | **File Integrity Monitoring (7 days)**<br/>![FIM](screenshots/06-file-integrity-monitoring.jpg) | **Vulnerability Detection**<br/>![Vulns](screenshots/07-vulnerability-detection.jpg) |
 | **IT Hygiene**<br/>![IT hygiene](screenshots/08-it-hygiene.jpg) | **Custom rule alerts (level 5+)**<br/>![Custom rule alerts](screenshots/09-custom-rule-alerts.jpg) |
+| **Agents (Windows, Ubuntu, Rocky, AlmaLinux)**<br/>![Agents](screenshots/10-agents.jpg) | **CIS Rocky Linux 9 benchmark (SCA)**<br/>![SCA](screenshots/11-configuration-assessment.jpg) |
+| **MITRE ATT&CK framework view**<br/>![MITRE framework](screenshots/12-mitre-framework.jpg) | **327 custom rules loaded on the manager**<br/>![Custom rules](screenshots/13-custom-rules.jpg) |
+| **22 custom rule files**<br/>![Custom rule files](screenshots/14-custom-rule-files.jpg) | |
 
 ---
 
