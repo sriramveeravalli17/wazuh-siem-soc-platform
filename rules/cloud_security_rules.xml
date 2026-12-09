@@ -1,0 +1,109 @@
+<!-- Task #51 (2026-10-08): cloud security - AWS CloudTrail events that matter, raised above the stock level 3.
+     Parents: 80200 (any AWS event), 80202/80203 (CloudTrail event known to the stock list, without/with error),
+     80253 (console login success). Order matters: the more specific rule comes first. -->
+<group name="cloud_security,amazon,aws,aws_cloudtrail,">
+
+  <rule id="101070" level="12">
+    <if_sid>80253</if_sid>
+    <field name="aws.userIdentity.type">^Root$</field>
+    <description>AWS: ROOT account console login from $(aws.sourceIPAddress)</description>
+    <mitre><id>T1078.004</id></mitre>
+    <group>authentication_success,</group>
+  </rule>
+
+  <rule id="101071" level="10">
+    <options>alert_by_email</options>
+    <if_sid>80253</if_sid>
+    <field name="aws.additionalEventData.MFAUsed">^No$</field>
+    <description>AWS: console login WITHOUT MFA by $(aws.userIdentity.userName) from $(aws.sourceIPAddress)</description>
+    <mitre><id>T1078.004</id></mitre>
+    <group>authentication_success,</group>
+  </rule>
+
+  <rule id="101072" level="12">
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^StopLogging$|^DeleteTrail$|^UpdateTrail$|^PutEventSelectors$</field>
+    <description>AWS: audit logging tampered with - $(aws.eventName) by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1562.008</id></mitre>
+  </rule>
+
+  <rule id="101073" level="12">
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^DeleteDetector$|^StopConfigurationRecorder$|^DeleteConfigurationRecorder$|^DisableSecurityHub$|^DeleteFlowLogs$</field>
+    <description>AWS: security service switched off - $(aws.eventName) by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+
+  <rule id="101074" level="12">
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^AttachUserPolicy$|^AttachRolePolicy$|^AttachGroupPolicy$</field>
+    <field name="aws.requestParameters.policyArn">AdministratorAccess</field>
+    <description>AWS: administrator rights granted - $(aws.eventName) by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1098.003</id></mitre>
+  </rule>
+
+  <rule id="101075" level="10">
+    <options>alert_by_email</options>
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^CreateUser$|^CreateAccessKey$|^CreateLoginProfile$|^UpdateLoginProfile$</field>
+    <description>AWS: new identity or credential - $(aws.eventName) by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1136.003</id><id>T1098.001</id></mitre>
+  </rule>
+
+  <rule id="101076" level="10">
+    <options>alert_by_email</options>
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^DeactivateMFADevice$|^DeleteVirtualMFADevice$</field>
+    <description>AWS: MFA removed - $(aws.eventName) by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1556.006</id></mitre>
+  </rule>
+
+  <rule id="101077" level="12">
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^DeletePublicAccessBlock$|^DeleteAccountPublicAccessBlock$</field>
+    <description>AWS: S3 public-access protection removed by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1530</id></mitre>
+  </rule>
+
+  <rule id="101078" level="8">
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^PutBucketPolicy$|^PutBucketAcl$|^DeleteBucketPolicy$</field>
+    <description>AWS: S3 bucket permissions changed - $(aws.eventName) on $(aws.requestParameters.bucketName) by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1530</id></mitre>
+  </rule>
+
+  <rule id="101079" level="10">
+    <options>alert_by_email</options>
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^AuthorizeSecurityGroupIngress$</field>
+    <match>0.0.0.0/0|::/0</match>
+    <description>AWS: firewall (security group) opened to the whole internet by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1562.007</id></mitre>
+  </rule>
+
+  <rule id="101080" level="7">
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^AuthorizeSecurityGroupIngress$|^AuthorizeSecurityGroupEgress$|^CreateSecurityGroup$|^DeleteSecurityGroup$</field>
+    <description>AWS: security group changed - $(aws.eventName) by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1562.007</id></mitre>
+  </rule>
+
+  <rule id="101081" level="10">
+    <options>alert_by_email</options>
+    <if_sid>80200, 80202, 80203</if_sid>
+    <field name="aws.source">^cloudtrail$</field>
+    <field name="aws.eventName">^ScheduleKeyDeletion$|^DisableKey$|^ModifySnapshotAttribute$|^ModifyImageAttribute$</field>
+    <description>AWS: data-protection change - $(aws.eventName) by $(aws.userIdentity.arn)</description>
+    <mitre><id>T1485</id><id>T1537</id></mitre>
+  </rule>
+
+</group>

@@ -1,0 +1,74 @@
+<!-- Round 17 (2026-09-29): task #8 VirusTotal removal + task #9 YARA.
+     Results arrive as JSON lines in active-responses.log from the yara-scan / quarantine-file responses.
+     Children stay below their parents. -->
+<group name="yara_quarantine,">
+
+  <!-- VirusTotal: 3+ engines (one engine alone is too often a false positive to move files on) -->
+  <rule id="100980" level="12">
+    <if_sid>87105</if_sid>
+    <field name="virustotal.positives" type="pcre2">^([3-9]|[1-9]\d+)$</field>
+    <description>VirusTotal: $(virustotal.source.file) flagged by $(virustotal.positives)/$(virustotal.total) engines - quarantine requested</description>
+    <mitre><id>T1204</id></mitre>
+    <group>virustotal,vt_quarantine_request,</group>
+  </rule>
+
+  <!-- 2026-10-05: 1-2 engines out of ~70 is almost always a false positive (seen on Microsoft Edge binaries).
+       Kept as an alert for review, but not emailed and not quarantined. 3+ engines is handled by 100980. -->
+  <rule id="100988" level="7">
+    <if_sid>87105</if_sid>
+    <field name="virustotal.positives" type="pcre2">^[12]$</field>
+    <description>VirusTotal: low-confidence detection $(virustotal.positives)/$(virustotal.total) on $(virustotal.source.file) - review, no action taken</description>
+    <options>no_email_alert</options>
+    <group>virustotal,</group>
+  </rule>
+
+  <rule id="100981" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="wazuh_ar">^yara$</field>
+    <description>YARA: scan result</description>
+  </rule>
+
+  <rule id="100982" level="12">
+    <if_sid>100981</if_sid>
+    <field name="event">^match$</field>
+    <description>YARA: $(rules) matched $(file) on $(host)</description>
+    <mitre><id>T1204</id><id>T1027</id></mitre>
+    <group>yara,malware,</group>
+  </rule>
+
+  <rule id="100983" level="4">
+    <if_sid>100981</if_sid>
+    <field name="event">^error$</field>
+    <description>YARA: scan error on $(host) for $(file): $(why)</description>
+    <options>no_email_alert</options>
+    <group>yara,</group>
+  </rule>
+
+  <rule id="100984" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="wazuh_ar">^quarantine$</field>
+    <description>Quarantine: result</description>
+  </rule>
+
+  <rule id="100985" level="12">
+    <if_sid>100984</if_sid>
+    <field name="event">^quarantined$</field>
+    <description>File QUARANTINED on $(host): $(file) ($(reason)) -> $(dest)</description>
+    <mitre><id>T1204</id></mitre>
+    <group>quarantine,active_response,</group>
+  </rule>
+
+  <rule id="100986" level="10">
+    <if_sid>100984</if_sid>
+    <field name="event">^skipped$</field>
+    <description>Quarantine NOT done on $(host) for $(file) ($(reason)): $(why)</description>
+    <group>quarantine,</group>
+  </rule>
+
+  <rule id="100987" level="10">
+    <if_sid>100984</if_sid>
+    <field name="event">^failed$</field>
+    <description>Quarantine FAILED on $(host) for $(file): $(why)</description>
+    <group>quarantine,</group>
+  </rule>
+</group>

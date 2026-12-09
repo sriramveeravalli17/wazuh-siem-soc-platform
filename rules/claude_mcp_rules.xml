@@ -1,0 +1,49 @@
+<!-- 2026-10-06 (round 22, task #52): audit trail of everything Claude does through the wazuh MCP server.
+     Source: /var/log/wazuh-mcp.log, one JSON object per tool call: mcp, time, tool, args, ssh_client.
+     Read-only queries are level 3; a root shell command is level 5; a repair is level 8; a failed repair is level 10. -->
+<group name="claude_mcp,audit,">
+
+  <rule id="101030" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="mcp">^wazuh$</field>
+    <description>Claude: read-only Wazuh query - $(tool)</description>
+  </rule>
+
+  <rule id="101031" level="5">
+    <if_sid>101030</if_sid>
+    <field name="tool">^wazuh_run_command$</field>
+    <description>Claude: shell command run as root on the manager</description>
+  </rule>
+
+  <rule id="101032" level="8">
+    <if_sid>101030</if_sid>
+    <field name="tool">^wazuh_fix$</field>
+    <description>Claude: repair requested on the manager - $(args)</description>
+  </rule>
+
+  <rule id="101033" level="3">
+    <if_sid>101032</if_sid>
+    <field name="args" type="pcre2">"dry_run": true</field>
+    <description>Claude: repair dry run, nothing changed - $(args)</description>
+  </rule>
+
+  <rule id="101034" level="3">
+    <if_sid>101030</if_sid>
+    <field name="tool">^fix_result$</field>
+    <description>Claude: repair finished - $(args)</description>
+  </rule>
+
+  <rule id="101035" level="10">
+    <if_sid>101034</if_sid>
+    <field name="args" type="pcre2">"ok": false</field>
+    <description>Claude: repair FAILED - $(args)</description>
+  </rule>
+
+  <rule id="101036" level="5">
+    <if_sid>101030</if_sid>
+    <field name="tool">^wazuh_report$</field>
+    <field name="args" type="pcre2">"email": true</field>
+    <description>Claude: status report emailed to the alert recipient</description>
+  </rule>
+
+</group>

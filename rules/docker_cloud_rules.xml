@@ -1,0 +1,96 @@
+<!-- Task #51 (2026-10-08): Docker as the cloud platform - gaps left by the stock listener rules (879xx)
+     and the task #43 rules (100821-100837). Children stay below their parents. -->
+<group name="docker,container_security,cloud_security,">
+
+  <rule id="101090" level="10">
+    <if_sid>87900</if_sid>
+    <field name="docker.Action">^oom$</field>
+    <description>Docker: container $(docker.Actor.Attributes.name) ran out of memory and was killed</description>
+    <mitre><id>T1499</id></mitre>
+  </rule>
+
+  <rule id="101092" level="7">
+    <if_sid>87924</if_sid>
+    <field name="docker.Action">^die$</field>
+    <field name="docker.Actor.Attributes.exitCode" type="pcre2">^(?!0$)\d+$</field>
+    <description>Docker: container $(docker.Actor.Attributes.name) exited with error code $(docker.Actor.Attributes.exitCode)</description>
+  </rule>
+
+  <rule id="101091" level="10" frequency="3" timeframe="3600" ignore="21600">
+    <if_matched_sid>101092</if_matched_sid>
+    <same_field>docker.Actor.Attributes.name</same_field>
+    <description>Docker: container $(docker.Actor.Attributes.name) is in a crash loop (3+ failed exits in 1 hour)</description>
+    <mitre><id>T1499</id></mitre>
+  </rule>
+
+  <rule id="101093" level="8">
+    <if_sid>87923, 87917, 87934</if_sid>
+    <description>Docker: container or image content taken out ($(docker.Action)) - $(docker.Actor.Attributes.name)</description>
+    <mitre><id>T1560</id><id>T1005</id></mitre>
+  </rule>
+
+  <rule id="101094" level="6">
+    <if_sid>87911</if_sid>
+    <description>Docker: file copied out of container $(docker.Actor.Attributes.name) to the host</description>
+    <mitre><id>T1005</id></mitre>
+  </rule>
+
+  <rule id="101095" level="10" frequency="10" timeframe="120">
+    <options>alert_by_email</options>
+    <if_matched_sid>87902</if_matched_sid>
+    <description>Docker: 10+ containers destroyed in 2 minutes - possible sabotage or clean-up of traces</description>
+    <mitre><id>T1485</id></mitre>
+  </rule>
+
+  <rule id="101096" level="12" frequency="3" timeframe="300">
+    <if_matched_sid>87914</if_matched_sid>
+    <description>Docker: 3+ volumes destroyed in 5 minutes - possible data destruction</description>
+    <mitre><id>T1485</id></mitre>
+  </rule>
+
+  <rule id="101097" level="5">
+    <if_sid>87921</if_sid>
+    <field name="docker.Type">^image$</field>
+    <description>Docker: image $(docker.Actor.Attributes.name) deleted</description>
+  </rule>
+
+  <!-- daemon log lines (journald / syslog) -->
+  <rule id="101098" level="13">
+    <program_name>^dockerd$</program_name>
+    <match type="pcre2">API listen on \S*:2375|without --tlsverify</match>
+    <description>Docker: daemon API is exposed on the network without TLS - anyone who can reach it controls the host</description>
+    <mitre><id>T1133</id><id>T1610</id></mitre>
+  </rule>
+
+  <rule id="101099" level="8">
+    <if_sid>40700</if_sid>
+    <match type="pcre2">(Stopped|Stopping) Docker Application Container Engine|docker\.service: (Failed|Main process exited)</match>
+    <description>Docker: the Docker service stopped or failed on this host</description>
+    <mitre><id>T1489</id></mitre>
+  </rule>
+
+  <!-- file integrity: daemon configuration, service units, registry credentials -->
+  <rule id="101101" level="10">
+    <options>alert_by_email</options>
+    <if_group>syscheck</if_group>
+    <field name="file" type="pcre2">^/etc/(docker|containerd)/</field>
+    <description>Docker: daemon configuration file changed - $(file)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+
+  <rule id="101102" level="10">
+    <options>alert_by_email</options>
+    <if_group>syscheck</if_group>
+    <field name="file" type="pcre2">^(/usr/lib/systemd/system/(docker|containerd)\.(service|socket)|/etc/systemd/system/(docker|containerd)\.service(\.d/.*)?)$</field>
+    <description>Docker: service unit changed - $(file)</description>
+    <mitre><id>T1543.002</id></mitre>
+  </rule>
+
+  <rule id="101103" level="8">
+    <if_group>syscheck</if_group>
+    <field name="file" type="pcre2">/\.docker/config\.json$</field>
+    <description>Docker: registry credentials file changed - $(file)</description>
+    <mitre><id>T1552.001</id></mitre>
+  </rule>
+
+</group>

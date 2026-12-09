@@ -1,0 +1,94 @@
+<group name="tetragon,">
+
+<rule id="100900" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="node_name">\.+</field>
+    <field name="time">\.+</field>
+    <description>Tetragon: base event received</description>
+    <options>no_full_log</options>
+</rule>
+
+<rule id="100910" level="3">
+    <if_sid>100900</if_sid>
+    <field name="process_exec.process.binary" type="pcre2">^/usr/bin/(cat|ls|tail|head|whoami|id)$</field>
+    <description>Tetragon: monitored command executed - $(process_exec.process.binary)</description>
+    <group>process_creation,</group>
+</rule>
+
+<rule id="100911" level="12">
+    <if_sid>100910</if_sid>
+    <field name="process_exec.process.binary" type="pcre2">^/usr/bin/(cat|tail|head)$</field>
+    <field name="process_exec.process.arguments" type="pcre2">/etc/shadow|/etc/passwd|id_rsa|\.aws/credentials|\.ssh/</field>
+    <description>Tetragon: sensitive file read via $(process_exec.process.binary) $(process_exec.process.arguments)</description>
+    <mitre>
+      <id>T1552.001</id>
+    </mitre>
+    <group>credential_access,</group>
+</rule>
+
+<rule id="100912" level="5">
+    <if_sid>100910</if_sid>
+    <field name="process_exec.process.binary" type="pcre2">^/usr/bin/(whoami|id)$</field>
+    <description>Tetragon: reconnaissance command executed - $(process_exec.process.binary)</description>
+    <mitre>
+      <id>T1033</id>
+    </mitre>
+    <group>discovery,</group>
+</rule>
+
+<rule id="100913" level="14">
+    <if_sid>100911</if_sid>
+    <field name="process_exec.parent.binary" negate="yes" type="pcre2">^/(usr/)?bin/(bash|sh|dash|zsh)$</field>
+    <description>Tetragon: credential file read spawned by non-interactive parent - $(process_exec.parent.binary)</description>
+    <mitre>
+      <id>T1552.001</id>
+    </mitre>
+    <group>credential_access,</group>
+</rule>
+
+<rule id="100914" level="10" frequency="3" timeframe="120"> <!-- 2026-09-28: 12->10; any 3 cat/ls/tail/head in 2 min is not a paging-grade signal -->
+    <if_matched_sid>100910</if_matched_sid>
+    <description>Tetragon: repeated command execution from same host - possible recon sequence</description>
+    <mitre>
+      <id>T1592</id>
+    </mitre>
+    <group>discovery,</group>
+</rule>
+
+<rule id="100915" level="12">
+    <if_sid>100900</if_sid>
+    <field name="process_exec.process.binary" negate="yes" type="pcre2">^/usr/bin/(cat|tail|head)$</field>
+    <field name="process_exec.process.arguments" type="pcre2">/etc/shadow|/etc/passwd|id_rsa|\.aws/credentials|\.ssh/</field>
+    <description>Tetragon: sensitive path referenced via non-listed binary - $(process_exec.process.binary) $(process_exec.process.arguments)</description>
+    <mitre>
+      <id>T1552.001</id>
+    </mitre>
+    <group>credential_access,</group>
+</rule>
+
+
+<!-- 2026-09-28: Wazuh's own automation and the login-profile debuginfod snippet feeding 100910. Level 0 so they
+     no longer appear as "monitored command executed". (Whether they still count toward 100914 is tested below.) -->
+<rule id="100916" level="0">
+    <if_sid>100910</if_sid>
+    <field name="process_exec.parent.binary" type="pcre2">^(/var/ossec/bin/wazuh-control|/usr/sbin/augenrules)$</field>
+    <description>Tetragon: command run by Wazuh/auditd automation - expected</description>
+</rule>
+<rule id="100917" level="0">
+    <if_sid>100910</if_sid>
+    <field name="process_exec.parent.binary" type="pcre2">^/usr/bin/xargs$</field>
+    <field name="process_exec.process.binary" type="pcre2">^/usr/bin/cat$</field>
+    <field name="process_exec.process.arguments" type="pcre2">^(/etc/debuginfod/[\w.-]+\.(urls|certpath))?$</field>
+    <description>Tetragon: /etc/profile.d/debuginfod.sh login snippet - expected</description>
+</rule>
+
+<!-- 2026-09-28: SCA (wazuh-modulesd) stats account files on every policy scan -> 100915 level 12 ~76/day. -->
+<rule id="100918" level="3">
+    <if_sid>100915</if_sid>
+    <field name="process_exec.parent.binary" type="pcre2">^/var/ossec/bin/wazuh-modulesd$</field>
+    <field name="process_exec.process.binary" type="pcre2">^/usr/bin/stat$</field>
+    <field name="process_exec.process.arguments" type="pcre2">^(-\S+\s+)*/etc/(shadow|passwd|group|gshadow)-?$</field>
+    <description>Tetragon: Wazuh SCA stat of account file - expected</description>
+    <options>no_email_alert</options>
+</rule>
+</group>

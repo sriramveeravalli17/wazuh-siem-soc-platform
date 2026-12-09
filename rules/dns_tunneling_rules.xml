@@ -1,0 +1,50 @@
+<!-- Task #22 DNS tunneling (2026-09-29, round 16). Source: Sysmon EID22 (rule 61650) on Windows agents.
+     Tunnels (iodine, dnscat2, DNSExfiltrator, Cobalt Strike DNS beacons) carry data in long, encoded
+     subdomain labels and send many of them in a short burst. Children stay below their parents. -->
+<group name="dns,dns_tunneling,">
+
+  <!-- One query with a 40+ character label (RFC max is 63; normal hostnames are far shorter) -->
+  <rule id="100970" level="5">
+    <if_sid>61650</if_sid>
+    <field name="win.eventdata.queryName" type="pcre2">(?i)(^|\.)[a-z0-9_-]{40,}\.</field>
+    <description>DNS: long subdomain label in $(win.eventdata.queryName) by $(win.eventdata.image) - possible DNS tunneling</description>
+    <mitre><id>T1071.004</id><id>T1048.003</id></mitre>
+    <group>dns_tunnel_suspect,</group>
+  </rule>
+
+  <!-- Whole name of 100+ characters -->
+  <rule id="100971" level="5">
+    <if_sid>61650</if_sid>
+    <field name="win.eventdata.queryName" type="pcre2">^.{100,}$</field>
+    <description>DNS: very long query name ($(win.eventdata.queryName)) by $(win.eventdata.image) - possible DNS tunneling</description>
+    <mitre><id>T1071.004</id><id>T1048.003</id></mitre>
+    <group>dns_tunnel_suspect,</group>
+  </rule>
+
+  <!-- Encoded-looking label: 24+ chars of only letters+digits, containing both (hex / base32 / base36) -->
+  <rule id="100972" level="5">
+    <if_sid>61650</if_sid>
+    <field name="win.eventdata.queryName" type="pcre2">(?i)(^|\.)(?=[a-z0-9]{24,}\.)(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{24,}\.</field>
+    <description>DNS: encoded-looking subdomain in $(win.eventdata.queryName) by $(win.eventdata.image) - possible DNS tunneling</description>
+    <mitre><id>T1071.004</id><id>T1132</id></mitre>
+    <group>dns_tunnel_suspect,</group>
+  </rule>
+
+  <!-- Known long-but-legitimate names: reverse lookups and AD/SRV service records. Own group so they
+       do NOT count toward the burst rule below. -->
+  <rule id="100973" level="0">
+    <if_sid>100970,100971,100972</if_sid>
+    <field name="win.eventdata.queryName" type="pcre2">(?i)(\.in-addr\.arpa|\.ip6\.arpa|^_ldap\._tcp\.|^_kerberos\._|\._msdcs\.)\.?$|(?i)^_[a-z-]+\._(tcp|udp)\.</field>
+    <description>DNS: long but legitimate name (reverse lookup / service record) - expected</description>
+    <group>dns_tunnel_exception,</group>
+  </rule>
+
+  <!-- Burst: 15 suspicious queries in 2 minutes from the same host = tunnel/exfil behaviour -->
+  <rule id="100974" level="12" frequency="15" timeframe="120">
+    <if_matched_group>dns_tunnel_suspect</if_matched_group>
+    <same_field>win.system.computer</same_field>
+    <description>DNS tunneling: 15+ suspicious DNS queries in 2 minutes from $(win.system.computer) (last: $(win.eventdata.queryName) by $(win.eventdata.image))</description>
+    <mitre><id>T1071.004</id><id>T1048.003</id></mitre>
+    <group>dns_tunnel_burst,</group>
+  </rule>
+</group>

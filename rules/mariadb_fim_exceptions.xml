@@ -1,0 +1,13 @@
+<!-- Must load AFTER local_rules.xml (defines 100766); rule files load alphabetically. (2026-09-26, FIM round 4) -->
+<group name="mariadb_audit,syscheck,">
+
+  <!-- mariadb_backup.sh (cron 02:30) deletes its own dumps older than 30 days: expected, only its
+       exact file names and only inside the job window. Any other deletion keeps 100766 at level 15. -->
+  <rule id="100931" level="3">
+    <if_sid>100766</if_sid>
+    <field name="file" type="pcre2">^/var/backups/mariadb/all_databases_\d{8}_\d{6}\.sql\.gz(\.sha256)?$</field>
+    <time>02:29-02:45</time>
+    <description>MariaDB backup older than 30 days removed by the nightly retention job - expected</description>
+  </rule>
+
+</group>

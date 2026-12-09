@@ -1,0 +1,152 @@
+<!-- Task #48 (2026-10-05): AppArmor monitoring. IDs 101010-101021.
+     Two log paths carry the same kernel message:
+       - hosts WITHOUT auditd (MISP): kernel log via journald -> decoder "kernel"/"apparmor" -> built-in 52000-52004
+       - hosts WITH auditd (OpenCTI):  /var/log/audit/audit.log type=AVC -> decoder "auditd" -> built-in 80730,
+         which labels it "SELinux permission check". 101010 relabels those events.
+     Rules below sit on top of both paths. -->
+<group name="apparmor,">
+
+  <rule id="101010" level="3">
+    <if_sid>80730</if_sid>
+    <match>apparmor=</match>
+    <description>AppArmor: event reported through auditd (comm $(audit.command), object $(audit.directory.name))</description>
+  </rule>
+
+  <!-- profile lifecycle (apparmor="STATUS") -->
+  <rule id="101011" level="3">
+    <if_sid>52001,101010</if_sid>
+    <regex type="pcre2">apparmor="STATUS" operation="profile_(load|replace)"</regex>
+    <description>AppArmor: profile loaded or reloaded</description>
+    <group>apparmor_profile_change,</group>
+  </rule>
+
+  <rule id="101012" level="10">
+    <if_sid>52001,101010</if_sid>
+    <regex type="pcre2">apparmor="STATUS" operation="profile_remove"</regex>
+    <description>AppArmor: profile removed - that program is no longer confined (aa-disable / aa-teardown / apparmor_parser -R)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>apparmor_profile_change,defense_evasion,pci_dss_10.2.7,nist_800_53_CM.3,</group>
+  </rule>
+
+  <!-- complain mode: the action was permitted but would be denied if the profile were enforcing -->
+  <rule id="101013" level="3">
+    <if_sid>52001,101010</if_sid>
+    <regex type="pcre2">apparmor="ALLOWED"</regex>
+    <description>AppArmor: complain-mode profile logged an action it would deny in enforce mode</description>
+    <group>apparmor_complain,</group>
+  </rule>
+
+  <!-- denials -->
+  <rule id="101014" level="5">
+    <if_sid>101010</if_sid>
+    <regex type="pcre2">apparmor="DENIED"</regex>
+    <description>AppArmor: action DENIED by profile (comm $(audit.command), object $(audit.directory.name))</description>
+    <group>apparmor_denied,access_denied,pci_dss_10.2.4,nist_800_53_AC.3,</group>
+  </rule>
+
+  <rule id="101015" level="5">
+    <if_sid>52002</if_sid>
+    <match>apparmor="DENIED"</match>
+    <description>AppArmor: action DENIED by profile</description>
+    <group>apparmor_denied,access_denied,pci_dss_10.2.4,nist_800_53_AC.3,</group>
+  </rule>
+
+  <rule id="101017" level="10">
+    <if_sid>101014,101015,52003,52004</if_sid>
+    <regex type="pcre2">name="(/etc/(shadow|gshadow|sudoers|sudoers\.d/[^"]*|ssh/[^"]*key[^"]*)|/root/\.ssh/[^"]*|/home/[^/"]+/\.ssh/[^"]*|(/var)?/run/docker\.sock|/proc/(kcore|sysrq-trigger|\d+/mem)|/var/ossec/[^"]*)"</regex>
+    <description>AppArmor: confined process was DENIED access to a sensitive file (credentials, SSH keys, docker socket, kernel memory, Wazuh agent)</description>
+    <mitre><id>T1003</id><id>T1552.004</id></mitre>
+    <group>apparmor_denied,access_denied,attack,pci_dss_10.2.4,nist_800_53_AC.3,</group>
+  </rule>
+
+  <rule id="101018" level="10">
+    <if_sid>101014,101015,52003,52004</if_sid>
+    <regex type="pcre2">operation="(mount|umount|pivotroot|ptrace|change_profile|change_hat)"|operation="capable".{0,120}capname="(sys_admin|sys_module|sys_ptrace|sys_rawio|mac_admin|mac_override|dac_read_search)"</regex>
+    <description>AppArmor: DENIED mount / ptrace / profile switch / privileged capability - possible container escape or privilege escalation attempt</description>
+    <mitre><id>T1611</id><id>T1068</id></mitre>
+    <group>apparmor_denied,access_denied,attack,pci_dss_10.2.4,nist_800_53_AC.6,</group>
+  </rule>
+
+  <rule id="101016" level="7">
+    <if_sid>101014,101015,52003</if_sid>
+    <regex type="pcre2">operation="exec"</regex>
+    <description>AppArmor: confined process was DENIED executing a program</description>
+    <mitre><id>T1059</id></mitre>
+    <group>apparmor_denied,access_denied,pci_dss_10.2.7,nist_800_53_AC.3,</group>
+  </rule>
+
+  <rule id="101019" level="10" frequency="15" timeframe="120">
+    <if_matched_group>apparmor_denied</if_matched_group>
+    <same_location />
+    <description>AppArmor: burst of denials on one host (15 in 2 minutes) - a confined process is probing its limits or a profile is broken</description>
+    <mitre><id>T1068</id></mitre>
+    <group>access_denied,nist_800_53_SI.4,</group>
+  </rule>
+
+  <!-- tampering with AppArmor itself -->
+  <rule id="101020" level="12">
+    <if_sid>5402,5403</if_sid>
+    <regex type="pcre2">COMMAND=.*(aa-disable|aa-complain|aa-teardown|aa-remove-unknown|apparmor_parser\s+(-\S+\s+)*(-R|--remove)\b|systemctl\s+(stop|disable|mask)\s+apparmor|service\s+apparmor\s+(stop|teardown)|/etc/init\.d/apparmor\s+(stop|teardown))</regex>
+    <description>AppArmor: sudo command that disables or weakens AppArmor protection</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>defense_evasion,attack,pci_dss_10.2.7,nist_800_53_CM.3,</group>
+  </rule>
+
+  <rule id="101021" level="8">
+    <if_sid>40700</if_sid>
+    <regex type="pcre2">(Stopped|Stopping) apparmor\.service|apparmor\.service: Deactivated successfully</regex>
+    <description>AppArmor: apparmor.service stopped (expected only at shutdown)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>defense_evasion,</group>
+  </rule>
+
+  <!-- 2026-10-05 part 2: tampering seen through file integrity monitoring (works without sudo logs).
+       Needs the /etc/apparmor.d FIM entry in the shared agent.conf. -->
+  <rule id="101022" level="12">
+    <if_sid>550,554</if_sid>
+    <field name="file" type="pcre2">^/etc/apparmor\.d/disable/</field>
+    <description>AppArmor: profile DISABLED (entry added under /etc/apparmor.d/disable): $(file)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>apparmor_tamper,defense_evasion,attack,pci_dss_10.2.7,nist_800_53_CM.3,</group>
+  </rule>
+
+  <rule id="101023" level="10">
+    <if_sid>550,554</if_sid>
+    <field name="file" type="pcre2">^/etc/apparmor\.d/force-complain/</field>
+    <description>AppArmor: profile forced into complain mode (no longer blocks): $(file)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>apparmor_tamper,defense_evasion,pci_dss_10.2.7,nist_800_53_CM.3,</group>
+  </rule>
+
+  <rule id="101026" level="3">
+    <if_sid>553</if_sid>
+    <field name="file" type="pcre2">^/etc/apparmor\.d/(disable|force-complain)/</field>
+    <description>AppArmor: disable / complain override removed - profile enforcement restored: $(file)</description>
+    <group>apparmor_profile_change,</group>
+  </rule>
+
+  <rule id="101024" level="10">
+    <if_sid>553</if_sid>
+    <field name="file" type="pcre2">^/etc/apparmor(\.d)?/(?!disable/|force-complain/)</field>
+    <description>AppArmor: profile or configuration file DELETED: $(file)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>apparmor_tamper,defense_evasion,pci_dss_10.2.7,nist_800_53_CM.3,</group>
+  </rule>
+
+  <rule id="101025" level="8">
+    <if_sid>550,554</if_sid>
+    <field name="file" type="pcre2">^/etc/apparmor(\.d)?/(?!disable/|force-complain/)</field>
+    <description>AppArmor: profile or configuration file added or changed: $(file)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>apparmor_profile_change,pci_dss_10.2.7,nist_800_53_CM.3,</group>
+  </rule>
+
+  <rule id="101027" level="8">
+    <if_sid>550,553,554</if_sid>
+    <field name="file" type="pcre2">^/etc/default/grub(\.d/.*)?$</field>
+    <description>Bootloader defaults changed (kernel options such as apparmor=0 take effect at next boot): $(file)</description>
+    <mitre><id>T1562.001</id><id>T1542</id></mitre>
+    <group>apparmor_tamper,defense_evasion,pci_dss_10.2.7,nist_800_53_CM.3,</group>
+  </rule>
+
+</group>

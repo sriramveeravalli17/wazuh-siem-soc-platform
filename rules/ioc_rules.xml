@@ -1,0 +1,73 @@
+<!-- Task #29 threat-intel IOC matching (2026-09-29, round 19). Lists are refreshed every 6h by
+     /usr/local/sbin/wazuh-ioc-export.py (ThreatFox, MalwareBazaar, OpenCTI, MISP). Children below parents. -->
+<group name="threat_intel,ioc,">
+
+  <!-- Sysmon outbound connection to a public IP (rule 100966) whose destination is a known C2 / malicious IP -->
+  <rule id="100901" level="12">
+    <if_sid>100966</if_sid>
+    <list field="win.eventdata.destinationIp" lookup="address_match_key">etc/lists/malicious-ioc/malicious-ip</list>
+    <description>IOC: $(win.eventdata.image) connected to known-malicious IP $(win.eventdata.destinationIp):$(win.eventdata.destinationPort)</description>
+    <mitre><id>T1071</id></mitre>
+    <group>ioc_ip,</group>
+  </rule>
+
+  <!-- Sysmon DNS query (EID22) for a known-malicious domain -->
+  <rule id="100902" level="12">
+    <if_sid>61650</if_sid>
+    <list field="win.eventdata.queryName" lookup="match_key">etc/lists/malicious-ioc/malicious-domains</list>
+    <description>IOC: $(win.eventdata.image) looked up known-malicious domain $(win.eventdata.queryName)</description>
+    <mitre><id>T1071.004</id></mitre>
+    <group>ioc_domain,</group>
+  </rule>
+
+  <!-- File added/modified whose SHA256 is a known malware sample -->
+  <rule id="100903" level="13">
+    <if_group>syscheck</if_group>
+    <list field="syscheck.sha256_after" lookup="match_key">etc/lists/malicious-ioc/malware-hashes</list>
+    <description>IOC: known malware file $(syscheck.path) (sha256 $(syscheck.sha256_after))</description>
+    <mitre><id>T1204</id></mitre>
+    <group>ioc_hash,</group>
+  </rule>
+
+  <rule id="100904" level="10">
+    <if_group>authentication_failed</if_group>
+    <list field="srcip" lookup="address_match_key">etc/lists/malicious-ioc/malicious-ip</list>
+    <description>IOC: failed login from known-malicious IP $(srcip)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>ioc_ip,</group>
+  </rule>
+
+  <rule id="100905" level="13">
+    <if_group>authentication_success</if_group>
+    <list field="srcip" lookup="address_match_key">etc/lists/malicious-ioc/malicious-ip</list>
+    <description>IOC: SUCCESSFUL login from known-malicious IP $(srcip)</description>
+    <mitre><id>T1078</id></mitre>
+    <group>ioc_ip,</group>
+  </rule>
+
+  <!-- Export job status (logs/ioc_export.json) -->
+  <rule id="100906" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="ioc_export">^wazuh$</field>
+    <description>IOC export: status</description>
+  </rule>
+
+  <rule id="100907" level="3">
+    <if_sid>100906</if_sid>
+    <field name="event">^exported$</field>
+    <description>IOC export: lists refreshed from $(sources) - $(ip) IPs, $(domain) domains, $(hash) hashes (changed: $(changed), reloaded: $(reloaded))</description>
+    <options>no_email_alert</options>
+  </rule>
+
+  <rule id="100908" level="7">
+    <if_sid>100906</if_sid>
+    <field name="event">^source_failed$</field>
+    <description>IOC export: source $(source) failed - $(error)</description>
+  </rule>
+
+  <rule id="100909" level="10">
+    <if_sid>100906</if_sid>
+    <field name="event" type="pcre2">^(aborted|kept_previous|reload_failed)$</field>
+    <description>IOC export problem ($(event)): $(why)</description>
+  </rule>
+</group>

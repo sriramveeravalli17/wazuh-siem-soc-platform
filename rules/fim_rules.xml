@@ -1,0 +1,184 @@
+<!-- FIM detection rules (2026-09-26, FIM gap remediation v2). IDs 100920-100929. -->
+<group name="syscheck,fim_custom,">
+
+  <!-- Mass-change correlation (ransomware behaviour). System/package paths excluded so
+       OS updates don't trigger; /var/backups/mariadb left to 100766 (level 15). -->
+  <rule id="100920" level="12" frequency="40" timeframe="60">
+    <if_matched_sid>550</if_matched_sid>
+    <same_location />
+    <field name="file" type="pcre2" negate="yes">(?i)^(/usr/|/boot/|/etc/|/var/lib/|/var/cache/|/opt/|/var/backups/mariadb/|c:\\windows\\|c:\\program files)</field>
+    <description>FIM: mass file modification - possible ransomware encryption</description>
+    <mitre><id>T1486</id></mitre>
+    <group>ransomware,attack,pci_dss_11.5,nist_800_53_SI.7,tsc_PI1.4,</group>
+  </rule>
+
+  <rule id="100921" level="12" frequency="40" timeframe="60">
+    <if_matched_sid>553</if_matched_sid>
+    <same_location />
+    <field name="file" type="pcre2" negate="yes">(?i)^(/usr/|/boot/|/etc/|/var/lib/|/var/cache/|/opt/|/var/backups/mariadb/|c:\\windows\\|c:\\program files)</field>
+    <description>FIM: mass file deletion - possible ransomware or wiper</description>
+    <mitre><id>T1485</id><id>T1486</id></mitre>
+    <group>ransomware,attack,pci_dss_11.5,nist_800_53_SI.7,tsc_PI1.4,</group>
+  </rule>
+
+  <rule id="100922" level="10" frequency="100" timeframe="60">
+    <if_matched_sid>554</if_matched_sid>
+    <same_location />
+    <field name="file" type="pcre2" negate="yes">(?i)^(/usr/|/boot/|/etc/|/var/lib/|/var/cache/|/opt/|/var/backups/mariadb/|c:\\windows\\|c:\\program files)</field>
+    <description>FIM: mass file creation</description>
+    <mitre><id>T1486</id></mitre>
+    <group>ransomware,</group>
+  </rule>
+
+  <!-- Ransomware extensions / ransom notes beyond .locked/.crypt/.encrypted (100507-100509) -->
+  <rule id="100923" level="12">
+    <if_group>syscheck</if_group>
+    <field name="file" type="pcre2">(?i)(\.(lockbit|wncry|wnry|wcry|crypted|cry|ryk|conti|akira|basta|royal|hive|locky|cerber|zepto|kraken|ransom)$|(how_to_decrypt|how_to_restore|readme.{0,3}(to|for).?decrypt|restore_my_files|decrypt_instructions|!!!_read_me)[^\\/]*$)</field>
+    <description>FIM: ransomware file extension or ransom note detected: $(file)</description>
+    <mitre><id>T1486</id></mitre>
+    <group>ransomware,attack,</group>
+  </rule>
+
+  <!-- .lck/.enc are also used by legitimate software (VMware, Java, Firefox lock files; encrypted exports),
+       so they only alert and are NOT wired to isolate-host (moved out of 100923 in round 4). -->
+  <rule id="100930" level="7">
+    <if_sid>554</if_sid>
+    <field name="file" type="pcre2">(?i)\.(lck|enc)$</field>
+    <description>FIM: file with possible ransomware extension (.lck/.enc - also used by legitimate apps): $(file)</description>
+    <mitre><id>T1486</id></mitre>
+    <group>ransomware,</group>
+  </rule>
+
+  <!-- Authentication / identity files -->
+  <rule id="100924" level="12">
+    <if_sid>550,553,554</if_sid>
+    <field name="file" type="pcre2">(?i)(/\.ssh/authorized_keys2?$|^/etc/sudoers|^/etc/passwd$|^/etc/shadow$|^/etc/group$|^/etc/gshadow$|^/etc/ssh/sshd_config|^/etc/pam\.d/|^/etc/ld\.so\.preload$)</field>
+    <description>FIM: critical authentication file changed: $(file)</description>
+    <mitre><id>T1098</id><id>T1556</id></mitre>
+    <group>authentication,attack,pci_dss_11.5,pci_dss_10.2.5,nist_800_53_SI.7,</group>
+  </rule>
+
+  <!-- Persistence -->
+  <rule id="100925" level="12">
+    <if_sid>550,554</if_sid>
+    <field name="file" type="pcre2">(?i)(\\start menu\\programs\\startup\\|\\system32\\tasks\\|\\system32\\grouppolicy\\)</field>
+    <description>FIM: Windows persistence location changed (Startup/Task/GPO): $(file)</description>
+    <mitre><id>T1547.001</id><id>T1053.005</id></mitre>
+    <group>persistence,attack,</group>
+  </rule>
+
+  <!-- Windows Update refreshes its own tasks several times an hour (tuned after live test) -->
+  <rule id="100929" level="3">
+    <if_sid>100925</if_sid>
+    <field name="file" type="pcre2">(?i)\\system32\\tasks\\microsoft\\windows\\(updateorchestrator|windowsupdate|installservice)\\</field>
+    <description>FIM: Windows Update scheduled task refreshed - expected</description>
+  </rule>
+
+  <!-- 2026-09-28: 100925 false-positive exceptions. Narrow, path-anchored; logged at level 3, not dropped. -->
+  <!-- Built-in Microsoft tasks that Windows rewrites routinely. MODIFIED only: a new task at these paths still alerts at 12. -->
+  <rule id="100932" level="3">
+    <if_sid>100925</if_sid>
+    <decoded_as>syscheck_integrity_changed</decoded_as>
+    <field name="file" type="pcre2">(?i)\\system32\\tasks\\microsoft\\windows\\(softwareprotectionplatform\\svcrestarttask|flighting\\onesettings\\refreshcache|pushtoinstall\\registration|setup\\pitrtask)$</field>
+    <description>FIM: built-in Windows scheduled task refreshed by the OS - expected: $(file)</description>
+    <group>fim_exception,</group>
+  </rule>
+
+  <!-- Windows "SoftLanding" (tips/onboarding) per-user tasks: created and rewritten under the user's SID folder. -->
+  <rule id="100933" level="3">
+    <if_sid>100925</if_sid>
+    <field name="file" type="pcre2">(?i)\\system32\\tasks\\softlanding\\s-1-5-21-[0-9-]+\\softlanding(trigger|deferral)task-[a-z0-9{}-]+$</field>
+    <description>FIM: Windows SoftLanding task created/refreshed - expected: $(file)</description>
+    <group>fim_exception,</group>
+  </rule>
+
+  <!-- Vendor updater/autorun tasks re-registered on every app update. -->
+  <rule id="100934" level="3">
+    <if_sid>100925</if_sid>
+    <field name="file" type="pcre2">(?i)\\system32\\tasks\\(googlesystem\\googleupdater\\googleupdatertasksystem[0-9.]+\{[0-9a-f-]{36}\}|powertoys\\autorun for [^\\]+|microsoftedgeupdatetaskmachine(core|ua)(\{[0-9a-f-]{36}\})?)$</field>
+    <description>FIM: known vendor updater/autorun task re-registered - expected: $(file)</description>
+    <group>fim_exception,</group>
+  </rule>
+
+  <!-- 2026-09-28: Linux temp-dir churn (/tmp, /var/tmp). Package managers, mktemp, auditd reloads and
+       MariaDB temp tables add/delete files here all day. Plain churn is set to level 0 (no alert; this manager has
+       no log_alert_level so level 1-2 would still be written). The FIM database still holds each file's current state. Ransomware extensions / ransom notes are
+       excluded by the lookahead so 100507-9, 100923 and 100930 keep matching exactly as before. -->
+  <rule id="100936" level="0">
+    <if_sid>550,553,554</if_sid>
+    <field name="file" type="pcre2">(?i)^/(var/)?tmp/(?!.*(\.(locked|crypt|encrypted|lck|enc|lockbit|wncry|wnry|wcry|crypted|cry|ryk|conti|akira|basta|royal|hive|locky|cerber|zepto|kraken|ransom)$|how_to_decrypt|how_to_restore|readme.{0,3}(to|for).?decrypt|restore_my_files|decrypt_instructions|!!!_read_me))</field>
+    <description>FIM: routine temp-directory file churn (suppressed): $(file)</description>
+    <group>fim_exception,</group>
+  </rule>
+
+  <!-- What actually matters in temp dirs: a script/binary staged there, or a chmod on a dropped file (T1105/T1059).
+       perm_after is not exposed to rules (tested 2026-09-28); only changed_fields is, so 100938 fires on any chmod and extensionless files created already-executable are not caught here. -->
+  <rule id="100937" level="10">
+    <if_sid>100936</if_sid>
+    <decoded_as>syscheck_new_entry</decoded_as>
+    <field name="file" type="pcre2">(?i)^(?!/tmp/apt-key-gpghome\.[^/]+/gpg\.1\.sh$).*\.(sh|bash|py|pl|rb|php|elf|so|bin|run|jar)$</field>
+    <description>FIM: script or binary dropped in Linux temp directory: $(file)</description>
+    <mitre><id>T1105</id><id>T1059</id></mitre>
+    <group>attack,</group>
+  </rule>
+
+  <rule id="100938" level="10">
+    <if_sid>100936</if_sid>
+    <decoded_as>syscheck_integrity_changed</decoded_as>
+    <field name="changed_fields">perm</field>
+    <description>FIM: permissions changed on a file in Linux temp directory (chmod, e.g. download then +x): $(file)</description>
+    <mitre><id>T1105</id><id>T1222.002</id></mitre>
+    <group>attack,</group>
+  </rule>
+
+
+  <rule id="100926" level="10">
+    <if_sid>550,554</if_sid>
+    <field name="file" type="pcre2">(?i)^(/etc/cron|/var/spool/cron/|/etc/systemd/system/|/etc/profile\.d/|/etc/rc\.local$|/root/\.(bashrc|profile|bash_profile)$)</field>
+    <description>FIM: Linux persistence location changed (cron/systemd/profile): $(file)</description>
+    <mitre><id>T1053.003</id><id>T1543.002</id><id>T1546.004</id></mitre>
+    <group>persistence,attack,</group>
+  </rule>
+
+  <!-- Payload drops -->
+  <rule id="100927" level="10">
+    <if_sid>554</if_sid>
+    <field name="file" type="pcre2">(?i)(^/dev/shm/|\\appdata\\local\\temp\\.*\.(exe|dll|ps1|bat|cmd|vbs|js|hta|scr)$|\\windows\\temp\\.*\.(exe|dll|ps1|bat|cmd|vbs|js|hta|scr)$)</field>
+    <description>FIM: executable/script dropped in temp or shared-memory location: $(file)</description>
+    <mitre><id>T1105</id></mitre>
+    <group>attack,</group>
+  </rule>
+
+  <!-- SIEM self-protection -->
+  <rule id="100928" level="12">
+    <if_sid>550,553,554</if_sid>
+    <field name="file" type="pcre2">(?i)(^/var/ossec/(etc/(rules|decoders|lists|shared)/|etc/ossec\.conf$|active-response/bin/)|\\ossec-agent\\(ossec\.conf$|active-response\\bin\\))</field>
+    <description>FIM: Wazuh configuration or detection logic changed: $(file)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>wazuh_tamper,attack,pci_dss_10.5.5,nist_800_53_AU.9,</group>
+  </rule>
+
+  <!-- 2026-09-28: the manager rewrites etc/shared/ar.conf on every restart. Usually only mtime changes (identical
+       content) -> 100928 fired at level 12 on each restart. Lowered ONLY when mtime is the sole changed attribute;
+       any size/hash/permission/owner change to ar.conf still alerts at 12. -->
+  <rule id="100939" level="3">
+    <if_sid>100928</if_sid>
+    <decoded_as>syscheck_integrity_changed</decoded_as>
+    <field name="file" type="pcre2">^/var/ossec/etc/shared/ar\.conf$</field>
+    <field name="changed_fields" type="pcre2">(?i)^(?!.*(size|md5|sha|perm|uid|gid|uname|gname|inode|attr)).*mtime</field>
+    <description>FIM: ar.conf timestamp refreshed by manager restart (content unchanged) - expected</description>
+    <group>fim_exception,</group>
+  </rule>
+
+  <!-- 2026-10-05: wazuh-ioc-export.py rewrites the three IOC lists and their .cdb files every 6 hours
+       (24 level-12 alerts a day). Lowered for exactly those six files; every other file under etc/lists,
+       and all rules/decoders/ossec.conf changes, still alert at 12. The export itself is logged by 100906-100909. -->
+  <rule id="100935" level="3">
+    <if_sid>100928</if_sid>
+    <field name="file" type="pcre2">^/var/ossec/etc/lists/malicious-ioc/(malicious-ip|malicious-domains|malware-hashes)(\.cdb)?$</field>
+    <description>FIM: IOC list refreshed by the scheduled threat-intel export - expected: $(file)</description>
+    <options>no_email_alert</options>
+    <group>fim_exception,</group>
+  </rule>
+
+</group>

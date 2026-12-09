@@ -1,0 +1,879 @@
+<!-- Copyright (C) 2015, Wazuh Inc. -->
+
+<group name="local,syslog,sshd,">
+  <rule id="100001" level="5">
+    <if_sid>5716</if_sid>
+    <srcip>1.1.1.1</srcip>
+    <description>sshd: authentication failed from IP 1.1.1.1.</description>
+    <group>authentication_failed,pci_dss_10.2.4,pci_dss_10.2.5,</group>
+  </rule>
+</group>
+
+<group name="misp,threat_intel,">
+  <rule id="100620" level="12">
+    <decoded_as>json</decoded_as>
+    <field name="misp.category">\.+</field>
+    <description>MISP: IOC match - $(misp.value) ($(misp.category))</description>
+    <options>no_full_log</options>
+  </rule>
+  <rule id="100621" level="5">
+    <decoded_as>json</decoded_as>
+    <field name="misp.error">\.+</field>
+    <description>MISP: lookup error - $(misp.error)</description>
+    <options>no_full_log</options>
+  </rule>
+</group>
+
+<group name="rdp,bruteforce,">
+  <rule id="100199" level="10" frequency="6" timeframe="120">
+    <if_matched_sid>60122</if_matched_sid>
+    <same_field>win.eventdata.ipAddress</same_field>
+    <field name="win.eventdata.ipAddress" type="pcre2">^(?!-$|127\.|::1$|0\.0\.0\.0$).+</field>
+    <description>RDP brute force: 6+ failed logons from $(win.eventdata.ipAddress) in 120s</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+  </rule>
+</group>
+
+<!-- Custom Isolation Rule -->
+<group name="custom_isolation,">
+  <rule id="100100" level="12">
+    <match>MALWARE_DETECTED</match>
+    <description>Malware Detected - Isolate Endpoint</description>
+  </rule>
+</group>
+
+<!-- Windows Ransomware Detection Rules -->
+<group name="windows,ransomware,">
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <!-- Ransomware File Extension Detection -->
+  <rule id="100507" level="12">
+    <if_group>syscheck</if_group>
+    <field name="file" type="pcre2">(?i)\.locked$</field>
+    <description>Possible Ransomware Encrypted File Detected (.locked)</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+  </rule>
+
+  <rule id="100508" level="12">
+    <if_group>syscheck</if_group>
+    <field name="file" type="pcre2">(?i)\.crypt$</field>
+    <description>Possible Ransomware Encrypted File Detected (.crypt)</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+  </rule>
+
+  <rule id="100509" level="12">
+    <if_group>syscheck</if_group>
+    <field name="file" type="pcre2">(?i)\.encrypted$</field>
+    <description>Possible Ransomware Encrypted File Detected (.encrypted)</description>
+    <mitre>
+      <id>T1486</id>
+    </mitre>
+  </rule>
+
+</group>
+
+
+
+<group name="usb_monitoring,">
+  <rule id="100711" level="12">
+    <field name="win.system.eventID">13</field>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)USBSTOR</field>
+    <description>USB Storage Device Connected</description>
+  </rule>
+</group>
+<group name="email_alerts,">
+  <rule id="100710" level="10">
+    <if_sid>5760</if_sid>
+    <description>SSH Authentication Failure - Email Alert</description>
+    <options>alert_by_email</options>
+  </rule>
+</group>
+
+
+<group name="windows_hardware,">
+
+  <!-- ================= CPU ================= -->
+
+  <!-- CPU usage collected -->
+  <rule id="100700" level="3">
+    <if_sid>530</if_sid>
+    <match>cpu_usage</match>
+    <description>CPU usage collected.</description>
+    <group>windows_hardware,cpu,</group>
+  </rule>
+
+  <!-- High CPU (>90%) -->
+  <rule id="100701" level="10">
+    <if_sid>100700</if_sid>
+    <match>cpu_usage': 9</match>
+    <description>High CPU usage detected (>90%).</description>
+    <group>windows_hardware,cpu,performance,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- ================= RAM ================= -->
+
+  <!-- RAM usage collected -->
+  <rule id="100850" level="3">
+    <if_sid>530</if_sid>
+    <match>ram_usage</match>
+    <description>Windows RAM usage collected.</description>
+    <group>windows_hardware,ram,</group>
+  </rule>
+
+  <!-- High RAM (>90%) -->
+  <rule id="100851" level="10">
+    <if_sid>100850</if_sid>
+    <match>ram_usage': 9</match>
+    <description>High RAM usage detected (>90%).</description>
+    <group>windows_hardware,ram,performance,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- ================= DISK ================= -->
+
+  <!-- Disk usage collected -->
+  <rule id="100852" level="3">
+    <if_sid>530</if_sid>
+    <match>disk_usage</match>
+    <description>Windows disk usage collected.</description>
+    <group>windows_hardware,disk,</group>
+  </rule>
+
+  <!-- Low Disk Space (<20% Free) -->
+  <rule id="100853" level="12">
+    <if_sid>100852</if_sid>
+    <match>Free=1</match>
+    <description>Low disk space detected (less than 20 percent free).</description>
+    <group>windows_hardware,disk,performance,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- ================= NETWORK ================= -->
+
+  <!-- Network Received -->
+  <rule id="100854" level="3">
+    <if_sid>530</if_sid>
+    <match>network_received</match>
+    <description>Network received traffic collected.</description>
+    <group>windows_hardware,network,</group>
+  </rule>
+
+  <!-- Network Sent -->
+  <rule id="100855" level="3">
+    <if_sid>530</if_sid>
+    <match>network_sent</match>
+    <description>Network sent traffic collected.</description>
+    <group>windows_hardware,network,</group>
+  </rule>
+
+  <!-- ================= SERVICES ================= -->
+
+  <!-- Windows Service Monitoring -->
+  <rule id="100857" level="3">
+    <if_sid>530</if_sid>
+    <match>service_monitor</match>
+    <description>Windows service status collected.</description>
+    <group>windows_hardware,service,</group>
+  </rule>
+
+</group>
+
+<!-- ================= SMART DISK ================= -->
+
+<group name="windows_smart_disk,">
+
+  <!-- SMART Disk Health Collected -->
+  <rule id="100860" level="3">
+    <if_sid>530</if_sid>
+    <match>smart_disk</match>
+    <description>Windows SMART Disk Health collected.</description>
+    <group>windows_smart_disk,disk,smart,</group>
+  </rule>
+
+  <!-- SMART Disk Warning -->
+  <rule id="100861" level="10">
+    <if_sid>100860</if_sid>
+    <match>Warning</match>
+    <description>SMART Disk Warning detected.</description>
+    <group>windows_smart_disk,disk,smart,performance,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- SMART Disk Critical -->
+  <rule id="100862" level="12">
+    <if_sid>100860</if_sid>
+    <match>Unhealthy</match>
+    <description>SMART Disk Failure detected.</description>
+    <group>windows_smart_disk,disk,smart,critical,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+</group>
+
+
+<group name="windows_whea,">
+
+  <!-- WHEA Events Collected -->
+  <rule id="100868" level="3">
+    <field name="win.system.providerName">Microsoft-Windows-Kernel-WHEA</field>
+    <description>Windows WHEA event collected.</description>
+    <group>windows_whea,hardware,</group>
+  </rule>
+
+  <!-- WHEA Event ID 42 -->
+  <rule id="100869" level="7">
+    <if_sid>100868</if_sid>
+    <field name="win.system.eventID">42</field>
+    <description>Windows WHEA event log entry detected.</description>
+    <group>windows_whea,hardware,information,</group>
+  </rule>
+
+  <!-- WHEA Initialization -->
+  <rule id="100870" level="3">
+    <if_sid>100868</if_sid>
+    <field name="win.system.eventID">5</field>
+    <description>Windows WHEA initialized successfully.</description>
+    <group>windows_whea,hardware,</group>
+  </rule>
+
+</group>
+
+<group name="windows_storage,">
+
+  <!-- Disk -->
+  <rule id="100878" level="10">
+    <field name="win.system.providerName">Disk</field>
+    <description>Windows Disk Hardware Event detected.</description>
+    <group>hardware,disk,</group>
+  </rule>
+
+  <!-- NTFS -->
+  <rule id="100879" level="10">
+    <field name="win.system.providerName">Ntfs</field>
+    <description>Windows NTFS File System Event detected.</description>
+    <group>hardware,filesystem,</group>
+  </rule>
+
+  <!-- StorPort -->
+  <rule id="100880" level="12">
+    <field name="win.system.providerName">StorPort</field>
+    <description>Windows Storage Controller Event detected.</description>
+    <group>hardware,storage,critical,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- Microsoft AHCI -->
+  <rule id="100881" level="12">
+    <field name="win.system.providerName">storahci</field>
+    <description>Microsoft AHCI Controller Event detected.</description>
+    <group>hardware,storage,critical,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+  <!-- Intel Rapid Storage -->
+  <rule id="100882" level="12">
+    <field name="win.system.providerName">iaStorA</field>
+    <description>Intel Rapid Storage Event detected.</description>
+    <group>hardware,storage,critical,</group>
+    <options>alert_by_email</options>
+  </rule>
+
+</group>
+<group name="mariadb_audit,">
+
+<rule id="100750" level="0">
+  <decoded_as>mariadb-audit</decoded_as>
+  <description>MariaDB audit log event</description>
+</rule>
+
+<rule id="100751" level="10">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)DROP\s+(TABLE|DATABASE)|TRUNCATE</field>
+  <description>MariaDB: destructive DDL statement executed</description>
+  <mitre>
+    <id>T1485</id>
+  </mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+
+<rule id="100752" level="8">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)\bGRANT\b|\bREVOKE\b|CREATE\s+USER|DROP\s+USER|ALTER\s+USER</field>
+  <description>MariaDB: privilege or account modification</description>
+  <mitre>
+    <id>T1098</id>
+  </mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+
+</group>
+
+<group name="mariadb_audit,">
+
+<rule id="100753" level="6">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)ALTER\s+TABLE</field>
+  <description>MariaDB: schema modification (ALTER TABLE)</description>
+  <mitre><id>T1565.001</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+
+<rule id="100754" level="12">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE</field>
+  <description>MariaDB: file read/write from query (possible exfiltration)</description>
+  <mitre><id>T1005</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+
+<rule id="100755" level="8">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)^.?(DELETE\s+FROM|UPDATE)\s(?:(?!WHERE).)*$</field>
+  <description>MariaDB: bulk DELETE/UPDATE with no WHERE clause</description>
+  <mitre><id>T1485</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+
+<rule id="100756" level="5">
+  <if_sid>100750</if_sid>
+  <field name="operation">CONNECT</field>
+  <time>21:00-06:00</time>
+  <description>MariaDB: connection outside working hours</description>
+  <mitre><id>T1078</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+
+<rule id="100759" level="12">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)server_audit_logging\s*=\s*OFF|UNINSTALL\s+(SONAME|PLUGIN)</field>
+  <description>MariaDB: attempt to disable audit logging (defense evasion)</description>
+  <mitre><id>T1562.001</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+
+</group>
+
+<group name="mariadb_audit,">
+<rule id="100757" level="7">
+  <if_sid>100750</if_sid>
+  <field name="operation">CONNECT</field>
+  <list field="client_host" lookup="not_match_key">etc/lists/db-known-hosts</list>
+  <description>MariaDB: connection from host not in allowlist</description>
+  <mitre><id>T1078</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<group name="mariadb_audit,">
+
+<rule id="100760" level="5">
+  <if_sid>100750</if_sid>
+  <field name="operation">FAILED_CONNECT</field>
+  <description>MariaDB: failed login attempt</description>
+  <mitre><id>T1110</id></mitre>
+  <group>mariadb_audit,authentication_failed,pci_dss_10.2.4,pci_dss_10.2.5,pci_dss_8.7,gdpr_IV_32.2,hipaa_164.312.b,nist_800_53_AC.7,tsc_CC6.1,tsc_CC6.8,</group>
+</rule>
+
+<rule id="100761" level="10" frequency="5" timeframe="120">
+  <if_matched_sid>100760</if_matched_sid>
+    <same_field>db_user</same_field>
+  <description>MariaDB: brute-force - repeated failed logins for same account</description>
+  <mitre><id>T1110.001</id></mitre>
+  <group>mariadb_audit,authentication_failures,attack,pci_dss_10.2.4,pci_dss_10.2.5,pci_dss_8.7,gdpr_IV_32.2,hipaa_164.312.b,nist_800_53_AC.7,tsc_CC6.1,tsc_CC6.8,</group>
+</rule>
+
+</group>
+
+<group name="mariadb_audit,">
+<rule id="100762" level="8">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)(FROM|INTO|UPDATE)\s+`?mysql`?\.`?(user|global_priv|db|tables_priv|roles_mapping)`?</field>
+  <description>MariaDB: explicit query against credential or privilege table</description>
+  <mitre><id>T1552</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<group name="mariadb_audit,">
+<rule id="100763" level="13">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)require_secure_transport\s*=\s*(OFF|0)\b</field>
+  <description>MariaDB: TLS enforcement disabled (require_secure_transport turned OFF) - defense evasion</description>
+  <mitre><id>T1562.001</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+
+<group name="mariadb_audit,">
+<rule id="100601" level="12">
+  <if_group>sysmon_event1</if_group>
+  <field name="win.eventdata.parentImage" type="pcre2">(?i)mariadbd\.exe|mysqld\.exe</field>
+  <field name="win.eventdata.image" type="pcre2">(?i)cmd\.exe|powershell\.exe</field>
+  <description>MariaDB process spawned a shell - possible SQLi to RCE</description>
+  <mitre><id>T1059</id></mitre>
+  <group>mariadb_audit,correlation,attack,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_SI.4,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<group name="mariadb_audit,">
+<rule id="100764" level="10">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)(DELETE\s+FROM|UPDATE)\s.*WHERE\s+(\d+\s*=\s*\d+|TRUE\b|'[^']*'\s*=\s*'[^']*')</field>
+  <description>MariaDB: DELETE/UPDATE with always-true WHERE clause</description>
+  <mitre><id>T1485</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.2.5,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<group name="mariadb_audit,">
+<rule id="100765" level="14">
+  <if_group>audit_command</if_group>
+  <field name="audit.uid">^27$</field>
+  <description>Linux: command executed as MariaDB service account - possible SQLi to RCE (D-05)</description>
+  <mitre><id>T1059</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_SI.4,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+
+<!-- 2026-09-26: MariaDB's own systemd start/stop helpers (mariadb-check-socket, mariadb-prepare-db-dir,
+     mariadb-check-upgrade) run as uid 27 and fired 100765 ~67 times per restart. They run in SELinux domain
+     unconfined_service_t; mariadbd itself runs in mysqld_t, so a command spawned by mariadbd (real SQLi->RCE)
+     keeps mysqld_t and still alerts at level 14. Both conditions (context AND known helper binary) are required. -->
+<rule id="100779" level="3">
+  <if_sid>100765</if_sid>
+  <match>subj=system_u:system_r:unconfined_service_t:</match>
+  <field name="audit.exe" type="pcre2">^/usr/(bin/(bash|sh|dirname|basename|grep|sed|head|tail|cat|uname|id|ls|mkdir|chmod|chown|touch|my_print_defaults|systemctl|mariadb-install-db|mysql_install_db|mariadb-upgrade|mysql_upgrade|mariadb-admin|mysqladmin|mariadb|mysql)|libexec/mariadb-[a-z-]+)$</field>
+  <description>MariaDB service start/stop helper ran as mysql account (systemd context, not mariadbd) - expected</description>
+  <group>mariadb_audit,</group>
+</rule>
+
+<!-- 2026-09-26: the server binary itself being exec'd by systemd at start (already in mysqld_t). -->
+<rule id="100780" level="3">
+  <if_sid>100765</if_sid>
+  <match>subj=system_u:system_r:mysqld_t:</match>
+  <field name="audit.exe">^/usr/libexec/mariadbd$</field>
+  <description>MariaDB server process started (mariadbd exec as mysql) - expected</description>
+  <group>mariadb_audit,</group>
+</rule>
+</group>
+
+<group name="mariadb_audit,">
+<rule id="100766" level="15">
+  <if_sid>553</if_sid>
+  <field name="file" type="pcre2">^/var/backups/mariadb/</field>
+  <description>MariaDB backup file deleted - possible ransomware precursor (R-05)</description>
+  <mitre><id>T1490</id></mitre>
+  <group>mariadb_audit,ransomware,attack,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_CP.9,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<!-- D-03: SQL injection payload patterns present in the executed statement -->
+<group name="mariadb_audit,">
+<rule id="100770" level="14">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)(UNION\s+SELECT|SLEEP\s*\(|BENCHMARK\s*\(|information_schema\.|LOAD_FILE\s*\(|\bOR\s+1\s*=\s*1\b|;\s*DROP\s+TABLE|xp_cmdshell)</field>
+  <description>MariaDB: SQL injection pattern detected in executed statement (D-03)</description>
+  <mitre><id>T1190</id></mitre>
+  <group>mariadb_audit,attack,web_attack,pci_dss_6.5.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_SI.10,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+
+<!-- 2026-09-26: nightly mariadb-dump by wazuh_backup (02:30) matched 100770 ~62x per night. Exception needs ALL of:
+     backup account, localhost, 02:00-03:30 window. Same queries by any other account/host/time still alert. -->
+<rule id="100781" level="3">
+  <if_sid>100770</if_sid>
+  <field name="db_user">^wazuh_backup$</field>
+  <field name="client_host">^localhost$</field>
+  <time>02:00-03:30</time>
+  <description>MariaDB: nightly backup job query matched 100770 inside backup window - expected</description>
+  <group>mariadb_audit,</group>
+</rule>
+</group>
+
+<!-- D-09: audit log exclusion list changed at runtime -->
+<group name="mariadb_audit,">
+<rule id="100773" level="13">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)server_audit_(excl|incl)_users\s*=</field>
+  <description>MariaDB: audit logging exclusion/inclusion list modified at runtime - possible blind-spot creation (D-09)</description>
+  <mitre><id>T1562.001</id></mitre>
+  <group>mariadb_audit,attack,defense_evasion,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<!-- D-13: replication set up to silently stream the whole database to an outside server -->
+<group name="mariadb_audit,">
+<rule id="100774" level="13">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)(CHANGE\s+MASTER|START\s+SLAVE|GRANT\s+REPLICATION\s+SLAVE)</field>
+  <description>MariaDB: replication configured or replication privilege granted - possible covert exfiltration channel (D-13)</description>
+  <mitre><id>T1005</id></mitre>
+  <group>mariadb_audit,attack,exfiltration,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<!-- D-14: severity escalation when a grant includes a full-control privilege -->
+<group name="mariadb_audit,">
+<rule id="100775" level="13">
+  <if_sid>100752</if_sid>
+  <field name="object" type="pcre2">(?i)\bGRANT\b.*(SUPER|FILE|PROCESS|ALL\s+PRIVILEGES|SHUTDOWN)\b</field>
+  <description>MariaDB: grant includes full-control/dangerous privilege (SUPER/FILE/PROCESS/ALL) - not a routine grant (D-14)</description>
+  <mitre><id>T1098</id></mitre>
+  <group>mariadb_audit,attack,privilege_escalation,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AC.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<!-- R-07: destructive DDL executed with no change-ticket reference in a SQL comment -->
+<group name="mariadb_audit,">
+<rule id="100776" level="12">
+  <if_sid>100751</if_sid>
+  <field name="object" type="pcre2" negate="yes">(?i)--\s*(TICKET|CHG|CR)[-:#]?\s*\d+|/\*\s*(TICKET|CHG|CR)[-:#]?\s*\d+\s*\*/</field>
+  <description>MariaDB: destructive DDL executed without a change-ticket reference in the statement (R-07)</description>
+  <mitre><id>T1489</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_CM.3,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<!-- D-02: high volume of SELECTs from one account in a short window (slow exfiltration) -->
+<group name="mariadb_audit,">
+<rule id="100768" level="1">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2">(?i)^'?SELECT\b</field>
+  <field name="object" type="pcre2" negate="yes">(?i)(UNION\s+SELECT|SLEEP\s*\(|BENCHMARK\s*\(|information_schema\.|LOAD_FILE\s*\(|\bOR\s+1\s*=\s*1\b|;\s*DROP\s+TABLE|xp_cmdshell)</field>
+  <description>MariaDB: SELECT query executed</description>
+  <options>no_full_log</options>
+</rule>
+
+<rule id="100769" level="12" frequency="200" timeframe="180">
+  <if_matched_sid>100768</if_matched_sid>
+  <same_field>db_user</same_field>
+  <description>MariaDB: abnormally high SELECT volume from single account in 3 minutes - possible bulk exfiltration (D-02)</description>
+  <mitre><id>T1119</id></mitre>
+  <group>mariadb_audit,attack,exfiltration,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<!-- C-01: query touches a table name matching the sensitive-data classification pattern (starter pattern) -->
+<group name="mariadb_audit,">
+<rule id="100777" level="13">
+  <if_sid>100768</if_sid>
+  <field name="object" type="pcre2">(?i)\b(users?|accounts?|customers?|payments?|cards?|credit_?card|ssn|password|passwd|secrets?|tokens?|pii)\b</field>
+  <description>MariaDB: SELECT touched a table name matching the sensitive-data classification pattern (C-01)</description>
+  <mitre><id>T1005</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_3.1,gdpr_IV_30.1,hipaa_164.312.b,nist_800_53_AC.4,tsc_CC6.1,</group>
+</rule>
+
+<!-- 2026-09-26: nightly mariadb-dump by wazuh_backup (02:30) matched 100777 ~8x per night. Exception needs ALL of:
+     backup account, localhost, 02:00-03:30 window. Same queries by any other account/host/time still alert. -->
+<rule id="100782" level="3">
+  <if_sid>100777</if_sid>
+  <field name="db_user">^wazuh_backup$</field>
+  <field name="client_host">^localhost$</field>
+  <time>02:00-03:30</time>
+  <description>MariaDB: nightly backup job query matched 100777 inside backup window - expected</description>
+  <group>mariadb_audit,</group>
+</rule>
+
+<rule id="100778" level="13">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="object" type="pcre2" negate="yes">^'?SELECT\b</field>
+  <field name="object" type="pcre2">(?i)\b(users?|accounts?|customers?|payments?|cards?|credit_?card|ssn|password|passwd|secrets?|tokens?|pii)\b</field>
+  <field name="object" type="pcre2" negate="yes">(?i)(DROP\s+(TABLE|DATABASE)|TRUNCATE|\bGRANT\b|\bREVOKE\b|CREATE\s+USER|DROP\s+USER|ALTER\s+USER|INTO\s+OUTFILE|INTO\s+DUMPFILE|LOAD_FILE|;\s*DROP\s+TABLE|xp_cmdshell|CHANGE\s+MASTER|START\s+SLAVE|server_audit_(excl|incl)_users)</field>
+  <description>MariaDB: non-SELECT operation touched a table name matching the sensitive-data classification pattern (C-01)</description>
+  <mitre><id>T1005</id></mitre>
+  <group>mariadb_audit,attack,pci_dss_3.1,gdpr_IV_30.1,hipaa_164.312.b,nist_800_53_AC.4,tsc_CC6.1,</group>
+</rule>
+
+<!-- 2026-09-26: nightly mariadb-dump by wazuh_backup (02:30) matched 100778 ~3x per night. Exception needs ALL of:
+     backup account, localhost, 02:00-03:30 window. Same queries by any other account/host/time still alert. -->
+<rule id="100783" level="3">
+  <if_sid>100778</if_sid>
+  <field name="db_user">^wazuh_backup$</field>
+  <field name="client_host">^localhost$</field>
+  <time>02:00-03:30</time>
+  <description>MariaDB: nightly backup job query matched 100778 inside backup window - expected</description>
+  <group>mariadb_audit,</group>
+</rule>
+</group>
+
+<!-- D-04: burst of malformed/failing SQL from one account (automated probing).
+     Referenced rule 100771 must be level>0 - Wazuh's if_matched_sid frequency
+     correlation does not register matches from level-0 (silent) rules (confirmed
+     empirically during D-02 testing this session). -->
+<group name="mariadb_audit,">
+<rule id="100771" level="1">
+  <if_sid>100750</if_sid>
+  <field name="operation">QUERY</field>
+  <field name="retcode" negate="yes">^0$</field>
+  <description>MariaDB: query returned an error</description>
+  <options>no_full_log</options>
+</rule>
+
+<rule id="100772" level="10" frequency="10" timeframe="60">
+  <if_matched_sid>100771</if_matched_sid>
+  <same_field>db_user</same_field>
+  <description>MariaDB: burst of failing/malformed queries from single account - possible automated probing (D-04)</description>
+  <mitre><id>T1595</id></mitre>
+  <group>mariadb_audit,attack,discovery,pci_dss_10.6.1,gdpr_IV_35.7.d,hipaa_164.312.b,nist_800_53_AU.6,tsc_CC7.2,tsc_CC7.3,</group>
+</rule>
+</group>
+
+<!-- D-01 (successful login immediately after a brute-force burst) was attempted here as
+     rule 100767 via if_matched_sid=100761 + same_field=db_user + operation=CONNECT, but
+     confirmed via wazuh-logtest NOT to fire: Wazuh's if_matched_sid correlates repeated
+     occurrences of the SAME triggering pattern (as 100761 does with 100760's repeated
+     FAILED_CONNECT), not a different subsequent event type. This needs a different
+     mechanism (e.g. external active-response scripting) - not deployed. -->
+
+<group name="local,disk,">
+  <rule id="100801" level="10">
+    <if_sid>530</if_sid>
+    <match>ossec: output: 'wazuh_disk_check'</match>
+    <regex type="pcre2">\s(8[5-9]|9\d|100)%\s</regex>
+    <description>Wazuh log or indexer volume above 85% capacity</description>
+    <mitre><id>T1499</id></mitre>
+  </rule>
+</group>
+
+<group name="docker,container_security,">
+
+  <!-- Escalate stock 87908: known shell forms, level 5 is too low for a shell
+       inside a production container -->
+
+  <!-- Catch shell forms 87908 misses: zsh/ash/ksh, /usr/bin paths, and any
+       shell invoked with arguments (exec_start: /bin/sh -c ...) -->
+  <rule id="100821" level="10">
+    <if_sid>87907</if_sid>
+    <field name="docker.Action" type="pcre2">^exec_start:\s+(/(usr/)?bin/)?(ba|z|a|k|c)?sh(\s|$)</field>
+    <description>Docker: shell variant executed in container $(docker.Actor.Attributes.name) - $(docker.Action)</description>
+    <mitre>
+      <id>T1609</id>
+      <id>T1059.004</id>
+    </mitre>
+  </rule>
+
+  <!-- Resource hijacking: many containers from one image in a short window -->
+  <rule id="100822" level="12" frequency="8" timeframe="120">
+    <if_matched_sid>87903</if_matched_sid>
+    <same_field>docker.Actor.Attributes.image</same_field>
+    <description>Docker: 8+ containers started from same image in 120s - possible resource hijacking</description>
+    <mitre>
+      <id>T1496</id>
+    </mitre>
+  </rule>
+
+</group>
+
+
+
+
+
+<group name="docker,container_escape,audit,">
+
+  <rule id="100823" level="0">
+    <if_sid>80700</if_sid>
+    <field name="audit.execve.a0">^docker$</field>
+    <field name="audit.execve.a1">^run$</field>
+    <description>Docker: docker run executed (auditd base)</description>
+    <options>no_full_log</options>
+  </rule>
+
+  <rule id="100824" level="12">
+    <if_sid>100823</if_sid>
+    <regex type="pcre2">a\d+="--privileged"</regex>
+    <description>Docker: container launched with --privileged - escape risk</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100825" level="13">
+    <if_sid>100823</if_sid>
+    <regex type="pcre2">a\d+="[^"]*docker\.sock[^"]*"</regex>
+    <description>Docker: docker socket mounted into container - host takeover risk</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100826" level="12">
+    <if_sid>100823</if_sid>
+    <regex type="pcre2">a\d+="(--pid=host|--net=host|--ipc=host|--userns=host)"</regex>
+    <description>Docker: container launched with host namespace - isolation bypass</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+</group>
+
+<group name="docker,container_escape,audit,">
+
+  <rule id="100827" level="12">
+    <if_sid>100823</if_sid>
+    <regex type="pcre2">a\d+="--cap-add(=|")|a\d+="(SYS_ADMIN|SYS_PTRACE|SYS_MODULE|DAC_READ_SEARCH|ALL)"</regex>
+    <description>Docker: container launched with added capabilities - escape risk</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100828" level="13">
+    <if_sid>100823</if_sid>
+    <regex type="pcre2">a\d+="(/|/etc|/root|/boot|/var/lib/docker|/proc|/sys):</regex>
+    <description>Docker: host sensitive path mounted into container - host takeover risk</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+  <rule id="100829" level="12">
+    <if_sid>100823</if_sid>
+    <regex type="pcre2">a\d+="(seccomp|apparmor)=unconfined"|a\d+="--security-opt"</regex>
+    <description>Docker: container launched with security profile disabled</description>
+    <mitre>
+      <id>T1611</id>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100830" level="12">
+    <if_sid>100823</if_sid>
+    <regex type="pcre2">a\d+="--device=/dev/(mem|kmem|sd[a-z]|nvme|mapper)</regex>
+    <description>Docker: container granted raw device access - host disk exposure</description>
+    <mitre>
+      <id>T1611</id>
+    </mitre>
+  </rule>
+
+</group>
+<group name="local,health,">
+
+  <rule id="100841" level="12">
+    <if_sid>530</if_sid>
+    <match>wodle_health docker_listener stopped</match>
+    <description>Docker listener wodle not running on manager - Docker event collection is blind</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100842" level="10">
+    <if_sid>504</if_sid>
+    <description>Wazuh agent disconnected - host is unmonitored</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+  </rule>
+
+  <!-- 2026-10-06 (round 21): the Oct 1-5 outage disconnected every agent and nobody was told, because
+       100842 is level 10 and email starts at level 12. Three or more agents dropping inside 15 minutes is
+       a manager/network problem (or an attack on monitoring), not one host rebooting. -->
+  <rule id="100843" level="13" frequency="3" timeframe="900">
+    <if_matched_sid>100842</if_matched_sid>
+    <global_frequency />
+    <description>Multiple Wazuh agents disconnected within 15 minutes - monitoring outage (manager address, network or firewall)</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>monitoring_outage,</group>
+  </rule>
+
+</group>
+
+<group name="docker,image_integrity,">
+
+  <rule id="100831" level="0">
+    <if_sid>100823</if_sid>
+    <regex type="pcre2">a\d+="pull"</regex>
+    <description>Docker image pull (base)</description>
+  </rule>
+
+  <rule id="100832" level="8">
+    <if_sid>100831</if_sid>
+    <description>Docker image pulled - verify source and digest</description>
+    <mitre>
+      <id>T1525</id>
+    </mitre>
+  </rule>
+
+  <rule id="100833" level="13">
+    <if_sid>530</if_sid>
+    <match>image_integrity ALERT running image not in allow-list</match>
+    <description>Docker running image does not match known-good digest allow-list - possible image tampering</description>
+    <mitre>
+      <id>T1525</id>
+      <id>T1610</id>
+    </mitre>
+  </rule>
+
+  <rule id="100834" level="5">
+    <if_sid>530</if_sid>
+    <match>image_integrity NOTE locally-built image running</match>
+    <description>Locally-built Docker image running with no registry digest - cannot verify provenance</description>
+    <mitre>
+      <id>T1525</id>
+    </mitre>
+  </rule>
+
+</group>
+
+<group name="falco,runtime_security,">
+
+  <rule id="100835" level="3">
+    <decoded_as>falco</decoded_as>
+    <field name="rule">\.+</field>
+    <field name="source">syscall</field>
+    <description>Falco: $(rule)</description>
+  </rule>
+
+  <rule id="100836" level="8">
+    <if_sid>100835</if_sid>
+    <field name="priority">Notice|Warning</field>
+    <description>Falco [$(priority)]: $(rule) — container: $(output_fields.container.name)</description>
+    <mitre>
+      <id>T1610</id>
+    </mitre>
+  </rule>
+
+  <rule id="100837" level="12">
+    <if_sid>100835</if_sid>
+    <field name="priority">Error|Critical|Alert|Emergency</field>
+    <description>Falco HIGH [$(priority)]: $(rule) — container: $(output_fields.container.name)</description>
+    <mitre>
+      <id>T1610</id>
+    </mitre>
+  </rule>
+
+</group>

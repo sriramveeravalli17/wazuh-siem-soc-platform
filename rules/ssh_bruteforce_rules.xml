@@ -1,50 +1,12 @@
-<!--
-  SSH brute-force & account-compromise detection
-  Chains off stock sshd rules (5710 non-existent user, 5715 auth success, 5760 auth failed)
-  MITRE: T1110.001 Password Guessing, T1078 Valid Accounts, T1087 Account Discovery
--->
-<group name="sshd,authentication,custom_ssh,">
-
-  <rule id="100100" level="10" frequency="8" timeframe="120">
-    <if_matched_sid>5760</if_matched_sid>
-    <same_srcip />
-    <description>SSH brute force: 8+ failed logins from $(srcip) within 2 minutes</description>
-    <mitre>
-      <id>T1110.001</id>
-    </mitre>
-    <group>authentication_failures,pci_dss_10.2.4,pci_dss_11.4,nist_800_53_SI.4,</group>
-  </rule>
-
-  <rule id="100101" level="12" frequency="20" timeframe="300">
-    <if_matched_sid>5760</if_matched_sid>
-    <same_srcip />
-    <description>SSH brute force (high volume): 20+ failed logins from $(srcip) within 5 minutes</description>
-    <mitre>
-      <id>T1110.001</id>
-    </mitre>
-    <group>authentication_failures,pci_dss_10.2.4,pci_dss_11.4,</group>
-  </rule>
-
-  <rule id="100102" level="13" timeframe="600">
-    <if_sid>5715</if_sid>
-    <if_matched_sid>100100</if_matched_sid>
-    <same_srcip />
-    <description>Successful SSH login from $(srcip) after brute-force activity - possible account compromise</description>
+<!-- Task #32 - SSH brute force. Rule 100710 (local_rules.xml) replaces stock rule 5760 for every failed SSH login,
+     so the stock counter 5763 never fires; this rule counts 100710 instead. -->
+<group name="syslog,sshd,authentication_failures,">
+  <rule id="101050" level="12" frequency="6" timeframe="120" ignore="60">
+    <if_matched_sid>100710</if_matched_sid>
+    <same_source_ip />
+    <description>SSH brute force: 6 or more failed logins from $(srcip) in 120 seconds</description>
     <mitre>
       <id>T1110</id>
-      <id>T1078</id>
     </mitre>
-    <group>authentication_success,pci_dss_10.2.5,</group>
   </rule>
-
-  <rule id="100103" level="10" frequency="6" timeframe="120">
-    <if_matched_sid>5710</if_matched_sid>
-    <same_srcip />
-    <description>SSH user enumeration: repeated logins for non-existent users from $(srcip)</description>
-    <mitre>
-      <id>T1087</id>
-    </mitre>
-    <group>authentication_failures,</group>
-  </rule>
-
 </group>

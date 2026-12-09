@@ -1,0 +1,119 @@
+<!-- 2026-09-28: every PowerShell start writes an AppLocker policy-test file __PSScriptPolicyTest_<8>.<3>.ps1/.psm1
+     to its temp dir. Test-Win10's agent runs scheduled PowerShell commands (~718/day as SYSTEM), so 92201 fired
+     ~3,400 times/day at level 9 (emailed). Scoped to that exact generated name in C:\Windows\Temp only; any other
+     script written to Temp/user folders by PowerShell/wscript/cscript still hits 92201.
+     Wazuh stores Windows event fields with doubled backslashes, hence \\{1,2}. -->
+<group name="windows,sysmon,">
+  <rule id="100951" level="3">
+    <if_sid>92201</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}(System32|SysWOW64)\\{1,2}WindowsPowerShell\\{1,2}v1\.0\\{1,2}powershell\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}Temp\\{1,2}__PSScriptPolicyTest_[a-z0-9]{8}\.[a-z0-9]{3}\.psm?1$</field>
+    <description>Sysmon: PowerShell AppLocker policy-test file created at PowerShell startup - expected</description>
+    <options>no_email_alert</options>
+    <group>sysmon_exception,</group>
+  </rule>
+
+  <!-- 2026-09-28: the Wazuh agent's own process launches (Test-Win10 ~5,000/day across 92032 + 92052).
+       wazuh-agent.exe (32-bit) runs cmd.exe /c for (a) 9 PowerShell inventory commands configured in Test-Win10's
+       local ossec.conf and (b) FIM report_changes diffs via fc.exe. Allow-list is EXACT command lines, SYSTEM only.
+       Anything else the agent launches, or the same commands run by a user, still alerts.
+       Windows event fields carry doubled backslashes and \" escapes, hence \\{1,2} and \\*". -->
+
+  <!-- 92032 "Suspicious Windows cmd shell execution": child = powershell.exe with an allow-listed cmd /c line -->
+  <rule id="100952" level="0">
+    <if_sid>92032</if_sid>
+    <field name="win.eventdata.user" type="pcre2">(?i)^NT AUTHORITY\\{1,2}SYSTEM$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}(SysWOW64|System32)\\{1,2}WindowsPowerShell\\{1,2}v1\.0\\{1,2}powershell\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)^C:\\{1,2}WINDOWS\\{1,2}system32\\{1,2}cmd\.exe /c\s+powershell -NoProfile -Command \\*"(\(Get-Counter '\\*Processor\(_Total\)\\*%{1,2} Processor Time'\)\.CounterSamples\.CookedValue|Get-Service \| Select Name,Status,StartType|Get-NetTCPConnection \| Select LocalAddress,LocalPort,RemoteAddress,RemotePort,State|Get-MpComputerStatus|Get-SmbShare|Get-LocalUser \| Select Name,Enabled,LastLogon|Get-LocalGroupMember -Group 'Administrators'|Get-BitLockerVolume|\(Get-CimInstance Win32_OperatingSystem\)\.LastBootUpTime)\\*"$</field>
+    <description>Sysmon: Wazuh agent scheduled PowerShell inventory command - expected</description>
+    <group>sysmon_exception,</group>
+  </rule>
+
+  <!-- 92032: child = fc.exe comparing a FIM tmp-entry against a monitored file (FIM report_changes) -->
+  <rule id="100953" level="0">
+    <if_sid>92032</if_sid>
+    <field name="win.eventdata.user" type="pcre2">(?i)^NT AUTHORITY\\{1,2}SYSTEM$</field>
+    <field name="win.eventdata.image" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}System32\\{1,2}fc\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)^C:\\{1,2}WINDOWS\\{1,2}system32\\{1,2}cmd\.exe /c fc /n \\*"C:\\{1,2}Program Files \(x86\)\\{1,2}ossec-agent\\{1,2}queue\\{1,2}diff\\{1,2}tmp\\{1,2}tmp-entry\\*" \\*"[^"\x26|\x3c\x3e]+\\*" (\x26gt;|\x3e) \\*"C:\\{1,2}Program Files \(x86\)\\{1,2}ossec-agent\\{1,2}queue\\{1,2}diff\\{1,2}tmp\\{1,2}diff-file\\*" 2(\x26gt;|\x3e) nul$</field>
+    <description>Sysmon: Wazuh FIM report_changes diff (fc.exe) - expected</description>
+    <group>sysmon_exception,</group>
+  </rule>
+
+  <!-- 92052 "cmd started by an abnormal process": parent = wazuh-agent.exe running one of the same allow-listed lines -->
+  <rule id="100954" level="0">
+    <if_sid>92052</if_sid>
+    <field name="win.eventdata.user" type="pcre2">(?i)^NT AUTHORITY\\{1,2}SYSTEM$</field>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)^C:\\{1,2}Program Files \(x86\)\\{1,2}ossec-agent\\{1,2}wazuh-agent\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^C:\\{1,2}WINDOWS\\{1,2}system32\\{1,2}cmd\.exe /c\s+(powershell -NoProfile -Command \\*"(\(Get-Counter '\\*Processor\(_Total\)\\*%{1,2} Processor Time'\)\.CounterSamples\.CookedValue|Get-Service \| Select Name,Status,StartType|Get-NetTCPConnection \| Select LocalAddress,LocalPort,RemoteAddress,RemotePort,State|Get-MpComputerStatus|Get-SmbShare|Get-LocalUser \| Select Name,Enabled,LastLogon|Get-LocalGroupMember -Group 'Administrators'|Get-BitLockerVolume|\(Get-CimInstance Win32_OperatingSystem\)\.LastBootUpTime)\\*"|fc /n \\*"C:\\{1,2}Program Files \(x86\)\\{1,2}ossec-agent\\{1,2}queue\\{1,2}diff\\{1,2}tmp\\{1,2}tmp-entry\\*" \\*"[^"\x26|\x3c\x3e]+\\*" (\x26gt;|\x3e) \\*"C:\\{1,2}Program Files \(x86\)\\{1,2}ossec-agent\\{1,2}queue\\{1,2}diff\\{1,2}tmp\\{1,2}diff-file\\*" 2(\x26gt;|\x3e) nul)$</field>
+    <description>Sysmon: cmd.exe launched by Wazuh agent for an allow-listed command - expected</description>
+    <group>sysmon_exception,</group>
+  </rule>
+
+  <!-- 2026-09-28: 92213 (level 15) on WINDOWS11 = __PSScriptPolicyTest_ probe written by every interactive
+       PowerShell start into the user's own Temp. Exact generated name only; real executables still hit 92213. -->
+  <rule id="100955" level="3">
+    <if_sid>92213</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}((System32|SysWOW64)\\{1,2}WindowsPowerShell\\{1,2}v1\.0\\{1,2}powershell\.exe|System32\\{1,2}sdiagnhost\.exe)$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)^[c-z]:\\{1,2}Users\\{1,2}[^\\]+\\{1,2}AppData\\{1,2}Local\\{1,2}Temp\\{1,2}__PSScriptPolicyTest_[a-z0-9]{8}\.[a-z0-9]{3}\.psm?1$</field>
+    <description>Sysmon: PowerShell AppLocker policy-test file in user Temp - expected</description>
+    <options>no_email_alert</options>
+    <group>sysmon_exception,</group>
+  </rule>
+
+  <!-- 2026-09-29: 61640 (level 12) fires at every logon on WINDOWS11 for two benign explorer.exe launches.
+       Exact parent + exact command line only; any other explorer.exe launch still hits 61640 at level 12. -->
+  <rule id="100956" level="3">
+    <if_sid>61640</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)^C:\\{1,2}Users\\{1,2}[^\\]+\\{1,2}AppData\\{1,2}Local\\{1,2}PowerToys\\{1,2}PowerToys\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^\\*"C:\\{1,2}Windows\\{1,2}explorer\.exe\\*" x-cmdpal://background$</field>
+    <description>Sysmon: PowerToys Command Palette started explorer.exe (x-cmdpal) - expected</description>
+    <options>no_email_alert</options>
+    <group>sysmon_exception,</group>
+  </rule>
+
+  <rule id="100957" level="3">
+    <if_sid>61640</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}System32\\{1,2}svchost\.exe$</field>
+    <field name="win.eventdata.parentCommandLine" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}system32\\{1,2}svchost\.exe -k DcomLaunch -p$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}explorer\.exe /factory,\{75dff2b7-6936-4c06-a8bb-676a7b00b24b\} -Embedding$</field>
+    <description>Sysmon: explorer.exe COM factory launched by DcomLaunch - expected</description>
+    <options>no_email_alert</options>
+    <group>sysmon_exception,</group>
+  </rule>
+
+  <!-- 2026-10-05: Windows applies its application-compatibility database at logon/updates:
+       svchost (SYSTEM) runs "sdbinst.exe -m -bg" (20 level-12 alerts in 6 days on WINDOWS11).
+       Exact command line, SYSTEM and svchost parent only; installing a custom .sdb (sdbinst <file>) still alerts. -->
+  <rule id="100958" level="3">
+    <if_sid>92058</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}System32\\{1,2}svchost\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}System32\\{1,2}sdbinst\.exe -m -bg$</field>
+    <field name="win.eventdata.user" type="pcre2">(?i)^NT AUTHORITY\\{1,2}SYSTEM$</field>
+    <description>Sysmon: Windows application-compatibility database refresh (sdbinst -m -bg) - expected</description>
+    <options>no_email_alert</options>
+    <group>sysmon_exception,</group>
+  </rule>
+
+  <!-- 2026-10-05: the PowerShell policy-test file has a random 3-character extension; when it happens to be
+       "zip"/"rar"/... rule 92212 (level 14, file compression by PowerShell) fires. Same exact name pattern as 100951/100955. -->
+  <rule id="100959" level="3">
+    <if_sid>92212</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}(System32|SysWOW64)\\{1,2}WindowsPowerShell\\{1,2}v1\.0\\{1,2}powershell\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)^C:\\{1,2}(Windows\\{1,2}Temp|Users\\{1,2}[^\\]+\\{1,2}AppData\\{1,2}Local\\{1,2}Temp)\\{1,2}__PSScriptPolicyTest_[a-z0-9]{8}\.[a-z0-9]{3}\.psm?1$</field>
+    <description>Sysmon: PowerShell AppLocker policy-test file with archive-like random extension - expected</description>
+    <options>no_email_alert</options>
+    <group>sysmon_exception,</group>
+  </rule>
+
+  <!-- 2026-10-06 (round 21): same AppLocker policy-test file as 100951/100959, but PowerShell running as
+       SYSTEM writes it to C:\Windows\SystemTemp and it lands on 92205 (level 9, ~500/day on WINDOWS11).
+       Exact file-name shape only; any other executable PowerShell drops in these folders still alerts. -->
+  <rule id="100989" level="3">
+    <if_sid>92205</if_sid>
+    <field name="win.eventdata.image" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}(System32|SysWOW64)\\{1,2}WindowsPowerShell\\{1,2}v1\.0\\{1,2}powershell\.exe$</field>
+    <field name="win.eventdata.targetFilename" type="pcre2">(?i)^C:\\{1,2}Windows\\{1,2}(SystemTemp|Temp)\\{1,2}__PSScriptPolicyTest_[a-z0-9]{8}\.[a-z0-9]{3}\.psm?1$</field>
+    <description>Sysmon: PowerShell AppLocker policy-test file in Windows SystemTemp - expected</description>
+    <options>no_email_alert</options>
+    <group>sysmon_exception,</group>
+  </rule>
+</group>

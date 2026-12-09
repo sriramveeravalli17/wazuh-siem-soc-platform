@@ -1,0 +1,15 @@
+<!-- 2026-09-28: Falco "Read sensitive file untrusted" false positives from Wazuh itself.
+     wazuh-syscheckd (FIM hashing /etc) and wazuh-modulesd (SCA checks) open /etc/pam.d/*, /etc/sudoers and
+     /etc/shadow on every scan -> ~875 level-8 alerts/day, ~80% of all alert email. Scoped to: that Falco rule,
+     those two exact binaries, started by systemd. A shell/other process reading these files still hits 100836. -->
+<group name="falco,runtime_security,">
+  <rule id="100950" level="3">
+    <if_sid>100836</if_sid>
+    <field name="rule" type="pcre2">^Read sensitive file untrusted$</field>
+    <field name="output_fields.proc.exepath" type="pcre2">^/var/ossec/bin/wazuh-(syscheckd|modulesd)$</field>
+    <field name="output_fields.proc.pname" type="pcre2">^systemd$</field>
+    <description>Falco: Wazuh $(output_fields.proc.name) read $(output_fields.fd.name) during its scan - expected</description>
+    <options>no_email_alert</options>
+    <group>falco_exception,</group>
+  </rule>
+</group>

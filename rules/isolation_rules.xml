@@ -1,0 +1,43 @@
+<!-- Task #31 (2026-10-08): results of the isolate-host / unisolate-host scripts, written as JSON lines to
+     active-responses.log on the agent. Children stay below their parent. -->
+<group name="host_isolation,">
+
+  <rule id="101060" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="wazuh_ar">^isolation$</field>
+    <description>Host isolation: response result</description>
+  </rule>
+
+  <rule id="101061" level="13">
+    <if_sid>101060</if_sid>
+    <field name="event">^isolated$</field>
+    <description>Host isolation: $(host) was cut off from the network after rule $(trigger_rule) - only the Wazuh manager is reachable</description>
+    <mitre><id>T1486</id></mitre>
+    <group>isolated,</group>
+  </rule>
+
+  <rule id="101062" level="5">
+    <if_sid>101060</if_sid>
+    <field name="event">^already_isolated$</field>
+    <description>Host isolation: $(host) is already isolated (rule $(trigger_rule) fired again)</description>
+  </rule>
+
+  <rule id="101063" level="8">
+    <if_sid>101060</if_sid>
+    <field name="event">^released$</field>
+    <description>Host isolation: $(host) was released by $(user)</description>
+  </rule>
+
+  <rule id="101064" level="12">
+    <if_sid>101060</if_sid>
+    <field name="event">^failed$</field>
+    <description>Host isolation: FAILED on $(host) - $(why)</description>
+  </rule>
+
+  <rule id="101065" level="3">
+    <if_sid>101060</if_sid>
+    <field name="event">^validated$|^dry_run$</field>
+    <description>Host isolation: $(event) on $(host), nothing was blocked</description>
+  </rule>
+
+</group>

@@ -1,0 +1,65 @@
+<!-- Task #45 anomaly detection (2026-09-29, round 18). Events come from /var/ossec/bin/wazuh-anomaly.py,
+     run every 10 minutes by wazuh-logcollector. Group "anomaly_detector" keeps the detector from counting
+     its own alerts. Children stay below their parent. -->
+<group name="anomaly_detector,anomaly,">
+
+  <rule id="100940" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="anomaly_detector">^wazuh$</field>
+    <description>Anomaly detector: event</description>
+  </rule>
+
+  <rule id="100941" level="8">
+    <if_sid>100940</if_sid>
+    <field name="metric">^volume$</field>
+    <description>Anomaly: alert volume spike on $(target_agent) - $(value) alerts in the last hour vs usual $(baseline_median) (threshold $(threshold))</description>
+    <mitre><id>T1499</id></mitre>
+  </rule>
+
+  <rule id="100942" level="10">
+    <if_sid>100940</if_sid>
+    <field name="metric">^auth_failures$</field>
+    <description>Anomaly: failed-login burst on $(target_agent) - $(value) in the last hour vs usual $(baseline_median) (threshold $(threshold))</description>
+    <mitre><id>T1110</id></mitre>
+  </rule>
+
+  <rule id="100943" level="7">
+    <if_sid>100940</if_sid>
+    <field name="metric">^auth_success$</field>
+    <description>Anomaly: unusual number of successful logins on $(target_agent) - $(value) in the last hour vs usual $(baseline_median)</description>
+    <mitre><id>T1078</id></mitre>
+  </rule>
+
+  <rule id="100944" level="10">
+    <if_sid>100940</if_sid>
+    <field name="metric">^high_severity$</field>
+    <description>Anomaly: cluster of high-severity alerts on $(target_agent) - $(value) level-10+ alerts in the last hour vs usual $(baseline_median)</description>
+  </rule>
+
+  <rule id="100945" level="10">
+    <if_sid>100940</if_sid>
+    <field name="metric">^silence$</field>
+    <description>Anomaly: $(target_agent) went silent - 0 alerts in the last hour, usually $(baseline_median) (agent stopped, network cut, or logging tampered with)</description>
+    <mitre><id>T1562</id></mitre>
+  </rule>
+
+  <rule id="100946" level="6">
+    <if_sid>100940</if_sid>
+    <field name="metric">^new_rule$</field>
+    <description>Anomaly: rule $(rule_id) (level $(rule_level)) fired on $(target_agent) for the first time in 7 days - $(rule_description)</description>
+  </rule>
+
+  <rule id="100947" level="3">
+    <if_sid>100940</if_sid>
+    <field name="metric">^test$</field>
+    <description>Anomaly detector: pipeline test event</description>
+    <options>no_email_alert</options>
+  </rule>
+
+  <rule id="100948" level="5">
+    <if_sid>100940</if_sid>
+    <field name="metric">^error$</field>
+    <description>Anomaly detector: run failed - $(error)</description>
+    <options>no_email_alert</options>
+  </rule>
+</group>

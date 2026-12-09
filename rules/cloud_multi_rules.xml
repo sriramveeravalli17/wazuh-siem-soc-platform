@@ -1,0 +1,654 @@
+<!-- Task #51 (2026-10-08): cloud security rules for Azure / Entra ID, Google Cloud, Microsoft 365 and GitHub.
+     They raise the high-risk actions that the stock rules leave at level 3-6. Parents come before children. -->
+<group name="cloud_security,">
+
+  <!-- ============================ Azure: Entra ID audit and sign-in (parent 87802) ============================ -->
+  <rule id="101110" level="12">
+    <if_sid>87802</if_sid>
+    <field name="activityDisplayName" type="pcre2">(?i)^(Update|Delete|Add) conditional access policy$|^Set federation settings on domain$|^Set domain authentication$</field>
+    <description>Azure AD: sign-in protection or federation changed - $(activityDisplayName) by $(initiatedBy.user.userPrincipalName)</description>
+    <mitre><id>T1556</id><id>T1484.002</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101111" level="10">
+    <options>alert_by_email</options>
+    <if_sid>87802</if_sid>
+    <field name="activityDisplayName" type="pcre2">(?i)^Add (eligible )?member to role$|^Add app role assignment to service principal$|^Add delegated permission grant$|^Consent to application$</field>
+    <description>Azure AD: privilege or application permission granted - $(activityDisplayName) by $(initiatedBy.user.userPrincipalName)</description>
+    <mitre><id>T1098.003</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101112" level="10">
+    <options>alert_by_email</options>
+    <if_sid>87802</if_sid>
+    <field name="activityDisplayName" type="pcre2">(?i)^Add service principal credentials$|^Update application .{1,3} Certificates and secrets management|^Add owner to (application|service principal)$</field>
+    <description>Azure AD: application credential or owner added (backdoor risk) - $(activityDisplayName) by $(initiatedBy.user.userPrincipalName)</description>
+    <mitre><id>T1098.001</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101113" level="10">
+    <options>alert_by_email</options>
+    <if_sid>87802</if_sid>
+    <field name="activityDisplayName" type="pcre2">(?i)^Disable Strong Authentication$|deleted security info$</field>
+    <description>Azure AD: MFA removed - $(activityDisplayName) by $(initiatedBy.user.userPrincipalName)</description>
+    <mitre><id>T1556.006</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101114" level="8">
+    <if_sid>87802</if_sid>
+    <field name="activityDisplayName" type="pcre2">(?i)^(Add|Delete) user$|^Reset user password$|^Reset password \(by admin\)$|^Invite external user$</field>
+    <description>Azure AD: account change - $(activityDisplayName) by $(initiatedBy.user.userPrincipalName)</description>
+    <mitre><id>T1136.003</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101115" level="10">
+    <options>alert_by_email</options>
+    <if_sid>87802</if_sid>
+    <field name="riskLevelDuringSignIn" type="pcre2">^(high|medium)$</field>
+    <description>Azure AD: risky sign-in ($(riskLevelDuringSignIn)) for $(userPrincipalName) from $(ipAddress)</description>
+    <mitre><id>T1078.004</id></mitre>
+    <group>azure,authentication_success,</group>
+  </rule>
+
+  <rule id="101116" level="5">
+    <if_sid>87802</if_sid>
+    <field name="status.errorCode" type="pcre2">^(50126|50053|50057|50055|50076)$</field>
+    <description>Azure AD: failed sign-in for $(userPrincipalName) from $(ipAddress) (error $(status.errorCode))</description>
+    <group>azure,authentication_failed,</group>
+  </rule>
+
+  <rule id="101117" level="10" frequency="8" timeframe="120">
+    <options>alert_by_email</options>
+    <if_matched_sid>101116</if_matched_sid>
+    <same_field>userPrincipalName</same_field>
+    <description>Azure AD: 8+ failed sign-ins for $(userPrincipalName) in 2 minutes - password guessing</description>
+    <mitre><id>T1110</id></mitre>
+    <group>azure,authentication_failures,</group>
+  </rule>
+
+  <!-- ============================ Azure: activity log (parent 87811) ============================ -->
+  <rule id="101120" level="12">
+    <if_sid>87811</if_sid>
+    <field name="OperationName" type="pcre2">(?i)^Microsoft\.Insights/(diagnosticSettings|logProfiles)/delete$|^Microsoft\.OperationalInsights/workspaces/delete$</field>
+    <description>Azure: audit logging removed - $(OperationName) by $(Caller)</description>
+    <mitre><id>T1562.008</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101121" level="10">
+    <options>alert_by_email</options>
+    <if_sid>87811</if_sid>
+    <field name="OperationName" type="pcre2">(?i)^Microsoft\.Authorization/(roleAssignments|roleDefinitions)/write$</field>
+    <description>Azure: role assigned or role definition changed by $(Caller)</description>
+    <mitre><id>T1098.003</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101122" level="10">
+    <options>alert_by_email</options>
+    <if_sid>87811</if_sid>
+    <field name="OperationName" type="pcre2">(?i)^Microsoft\.Compute/virtualMachines/(runCommand/action|extensions/write)$</field>
+    <description>Azure: command or extension pushed into a virtual machine by $(Caller) - $(OperationName)</description>
+    <mitre><id>T1651</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101125" level="10">
+    <options>alert_by_email</options>
+    <if_sid>87811</if_sid>
+    <field name="OperationName" type="pcre2">(?i)^Microsoft\.(Resources/subscriptions/resourceGroups|Compute/virtualMachines|Sql/servers|Storage/storageAccounts|KeyVault/vaults)/delete$</field>
+    <description>Azure: resource deleted - $(OperationName) by $(Caller)</description>
+    <mitre><id>T1485</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101126" level="10">
+    <options>alert_by_email</options>
+    <if_sid>87811</if_sid>
+    <field name="OperationName" type="pcre2">(?i)^Microsoft\.Security/(pricings|securityContacts|autoProvisioningSettings)/(write|delete)$|^Microsoft\.Authorization/policyAssignments/delete$</field>
+    <description>Azure: security service or policy changed - $(OperationName) by $(Caller)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101123" level="8">
+    <if_sid>87811</if_sid>
+    <field name="OperationName" type="pcre2">(?i)^Microsoft\.Network/networkSecurityGroups(/securityRules)?/(write|delete)$</field>
+    <description>Azure: network security group changed - $(OperationName) by $(Caller)</description>
+    <mitre><id>T1562.007</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <rule id="101124" level="8">
+    <if_sid>87811</if_sid>
+    <field name="OperationName" type="pcre2">(?i)^Microsoft\.Storage/storageAccounts/(listKeys|regenerateKey)/action$|^Microsoft\.KeyVault/vaults/accessPolicies/write$</field>
+    <description>Azure: storage keys read or key vault access changed - $(OperationName) by $(Caller)</description>
+    <mitre><id>T1552</id></mitre>
+    <group>azure,</group>
+  </rule>
+
+  <!-- ============================ Google Cloud audit log (parent 65000) ============================ -->
+  <rule id="101130" level="10">
+    <options>alert_by_email</options>
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.iam\.admin\.v\d*\.CreateServiceAccountKey$</field>
+    <description>GCP: service account key created by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1098.001</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101141" level="5">
+    <if_sid>101130</if_sid>
+    <field name="gcp.protoPayload.status.code" type="pcre2">^[1-9]\d*$</field>
+    <description>GCP: service account key creation was BLOCKED - attempt by $(gcp.protoPayload.authenticationInfo.principalEmail): $(gcp.protoPayload.status.message)</description>
+    <mitre><id>T1098.001</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101131" level="8">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.iam\.admin\.v\d*\.(CreateServiceAccount|CreateRole|UpdateRole)$</field>
+    <description>GCP: service account or role created/changed - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1136.003</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101132" level="12">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)SetIamPolicy$</field>
+    <match>allUsers|allAuthenticatedUsers</match>
+    <description>GCP: resource opened to the public (allUsers) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1530</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101133" level="10">
+    <options>alert_by_email</options>
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)SetIamPolicy$</field>
+    <field name="gcp.protoPayload.serviceData.policyDelta.bindingDeltas" type="pcre2">"action":\s*"ADD"[^}]*"role":\s*"roles/(owner|editor|iam\.securityAdmin|iam\.serviceAccountKeyAdmin|iam\.serviceAccountTokenCreator|orgpolicy\.policyAdmin|resourcemanager\.organizationAdmin)"|"role":\s*"roles/(owner|editor|iam\.securityAdmin|iam\.serviceAccountKeyAdmin|iam\.serviceAccountTokenCreator|orgpolicy\.policyAdmin|resourcemanager\.organizationAdmin)"[^}]*"action":\s*"ADD"</field>
+    <description>GCP: powerful role granted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1098.003</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101134" level="7">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)SetIamPolicy$</field>
+    <description>GCP: access policy changed by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1098</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101135" level="10">
+    <options>alert_by_email</options>
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^v\d*\.compute\.(instances\.setMetadata|projects\.setCommonInstanceMetadata)$</field>
+    <description>GCP: instance metadata changed (SSH key or startup script injection) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1098.004</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101136" level="12">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.logging\.v\d*\.ConfigServiceV\d*\.(CreateExclusion|UpdateExclusion)$</field>
+    <description>GCP: log exclusion created or changed (audit evasion) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1562.008</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101137" level="10">
+    <options>alert_by_email</options>
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">DestroyCryptoKeyVersion$</field>
+    <description>GCP: encryption key version destroyed by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1485</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101138" level="8">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.api\.serviceusage\.v\d*\.ServiceUsage\.DisableService$</field>
+    <description>GCP: API or service disabled by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101139" level="6">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^v\d*\.compute\.instances\.(insert|delete)$</field>
+    <description>GCP: virtual machine created or deleted - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1578</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101140" level="12">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.cloud\.orgpolicy\.v\d+\.OrgPolicy\.(CreatePolicy|UpdatePolicy|DeletePolicy)$|SetOrgPolicy$</field>
+    <description>GCP: organisation security policy changed by $(gcp.protoPayload.authenticationInfo.principalEmail) - $(gcp.protoPayload.resourceName)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101142" level="8">
+    <if_sid>65043</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)SetIamPolicy$</field>
+    <description>GCP: access policy change was REJECTED - attempt by $(gcp.protoPayload.authenticationInfo.principalEmail): $(gcp.protoPayload.status.message)</description>
+    <mitre><id>T1098</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <!-- 2026-10-09: wider Google Cloud coverage (stock rules 65051-65073 leave these at level 3) -->
+  <rule id="101167" level="8">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^(v\d*|beta)\.compute\.firewalls\.(insert|patch|update|delete)$</field>
+    <description>GCP: firewall rule created, changed or deleted - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1562.007</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101165" level="12">
+    <if_sid>101167</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">\.(insert|patch|update)$</field>
+    <match>0.0.0.0/0</match>
+    <description>GCP: firewall rule opens the network to the whole internet (0.0.0.0/0) - by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1562.007</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101166" level="6">
+    <if_sid>101165</if_sid>
+    <match>"denieds"</match>
+    <description>GCP: firewall DENY rule for the whole internet created or changed by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1562.007</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101168" level="12">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.logging\.v\d*\.ConfigServiceV\d*\.(DeleteSink|UpdateSink|DeleteBucket|DeleteLog)$</field>
+    <description>GCP: audit log export or log storage removed/changed (audit evasion) - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1562.008</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101169" level="10">
+    <options>alert_by_email</options>
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.pubsub\.v\d*\.(Subscriber\.DeleteSubscription|Publisher\.DeleteTopic)$</field>
+    <description>GCP: Pub/Sub topic or subscription deleted (this is how the logs reach Wazuh) - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1562.008</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101171" level="8">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^storage\.(setIamPermissions|buckets\.update|buckets\.patch)$</field>
+    <description>GCP: storage bucket permissions or settings changed - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1530</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101170" level="12">
+    <if_sid>101171</if_sid>
+    <field name="gcp.protoPayload.serviceData.policyDelta.bindingDeltas" type="pcre2">"action":\s*"ADD"[^}]*"member":\s*"(allUsers|allAuthenticatedUsers)"|"member":\s*"(allUsers|allAuthenticatedUsers)"[^}]*"action":\s*"ADD"</field>
+    <description>GCP: storage bucket opened to the public (allUsers) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1530</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101172" level="10">
+    <options>alert_by_email</options>
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^storage\.buckets\.delete$</field>
+    <description>GCP: storage bucket deleted by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1485</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101173" level="8">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^google\.iam\.admin\.v\d*\.(DeleteServiceAccount|DisableServiceAccount|DeleteServiceAccountKey|DeleteRole)$</field>
+    <description>GCP: service account, key or role removed/disabled - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1531</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101174" level="10">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)(GenerateAccessToken|GenerateIdToken|SignBlob|SignJwt)$</field>
+    <description>GCP: service account impersonated (token or signature issued) - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1550.001</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <!-- 2026-10-13: a denied impersonation attempt (seen in the live test) is not a successful impersonation -->
+  <rule id="101200" level="8">
+    <if_sid>101174</if_sid>
+    <field name="gcp.protoPayload.status.code" type="pcre2">^7$</field>
+    <description>GCP: service account impersonation attempt DENIED - $(gcp.protoPayload.methodName) on $(gcp.resource.labels.email_id) from $(gcp.protoPayload.requestMetadata.callerIp)</description>
+    <mitre><id>T1550.001</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101175" level="10">
+    <options>alert_by_email</options>
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^cloudsql\.(instances\.(delete|update|patch)|users\.(create|update|delete)|backupRuns\.delete)$</field>
+    <description>GCP: Cloud SQL database changed or deleted - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1485</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101176" level="8">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^(v\d*|beta)\.compute\.(networks\.delete|subnetworks\.delete|routes\.(insert|delete)|networks\.addPeering)$</field>
+    <description>GCP: network, route or peering changed - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1599</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101177" level="8">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^(v\d*|beta)\.compute\.(snapshots|disks|images)\.delete$</field>
+    <description>GCP: disk, snapshot or image deleted - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1490</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101178" level="12">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)^DeleteProject$|Projects\.DeleteProject$|CloudBilling\.UpdateProjectBillingInfo$|^AssignResourceToBillingAccount$</field>
+    <description>GCP: project deleted or billing changed - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1485</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101179" level="8">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)CloudFunctionsService\.(CreateFunction|UpdateFunction)$|FunctionService\.(CreateFunction|UpdateFunction)$|run\.v\d+\.Services\.(CreateService|UpdateService|ReplaceService)$</field>
+    <description>GCP: code deployed to Cloud Functions / Cloud Run - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1648</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101180" level="10">
+    <options>alert_by_email</options>
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">SecretManagerService\.(DeleteSecret|DestroySecretVersion|DisableSecretVersion)$</field>
+    <description>GCP: secret deleted, destroyed or disabled - $(gcp.protoPayload.methodName) by $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1485</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101183" level="7">
+    <if_sid>65043</if_sid>
+    <field name="gcp.protoPayload.status.code" type="pcre2">^7$</field>
+    <description>GCP: permission denied for $(gcp.protoPayload.authenticationInfo.principalEmail) - $(gcp.protoPayload.methodName)</description>
+    <mitre><id>T1580</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101184" level="10" frequency="10" timeframe="300">
+    <options>alert_by_email</options>
+    <if_matched_sid>101183</if_matched_sid>
+    <same_field>gcp.protoPayload.authenticationInfo.principalEmail</same_field>
+    <description>GCP: 10+ permission-denied calls by $(gcp.protoPayload.authenticationInfo.principalEmail) in 5 minutes - someone is probing what they can do</description>
+    <mitre><id>T1580</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <!-- 2026-10-12: data reads (Data Access logs). Level 4 so that the bulk rules can count them. -->
+  <rule id="101185" level="4">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^storage\.objects\.get$</field>
+    <description>GCP: file read from a storage bucket by $(gcp.protoPayload.authenticationInfo.principalEmail) - $(gcp.protoPayload.resourceName)</description>
+    <mitre><id>T1530</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101186" level="10" frequency="60" timeframe="300">
+    <options>alert_by_email</options>
+    <if_matched_sid>101185</if_matched_sid>
+    <same_field>gcp.protoPayload.authenticationInfo.principalEmail</same_field>
+    <description>GCP: 60+ storage read events (about 30 files) by $(gcp.protoPayload.authenticationInfo.principalEmail) in 5 minutes - possible bulk download of data</description>
+    <mitre><id>T1530</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101187" level="4">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">^storage\.(objects|buckets)\.list$</field>
+    <description>GCP: storage contents listed by $(gcp.protoPayload.authenticationInfo.principalEmail) - $(gcp.protoPayload.resourceName)</description>
+    <mitre><id>T1619</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101188" level="7">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">SecretManagerService\.AccessSecretVersion$</field>
+    <description>GCP: secret value read by $(gcp.protoPayload.authenticationInfo.principalEmail) - $(gcp.protoPayload.resourceName)</description>
+    <mitre><id>T1555.006</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101189" level="10" frequency="5" timeframe="300">
+    <options>alert_by_email</options>
+    <if_matched_sid>101188</if_matched_sid>
+    <same_field>gcp.protoPayload.authenticationInfo.principalEmail</same_field>
+    <description>GCP: 5+ secret values read by $(gcp.protoPayload.authenticationInfo.principalEmail) in 5 minutes - possible harvesting of secrets</description>
+    <mitre><id>T1555.006</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <!-- 2026-10-12: Google account sign-ins (login audit log, exported from the organisation) -->
+  <rule id="101194" level="4">
+    <if_sid>65000</if_sid>
+    <field name="gcp.protoPayload.serviceName" type="pcre2">^login\.googleapis\.com$</field>
+    <description>Google sign-in event - $(gcp.protoPayload.methodName) for $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1078.004</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101195" level="5">
+    <if_sid>101194</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)loginFailure$</field>
+    <description>Google sign-in FAILED for $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101196" level="10" frequency="8" timeframe="300">
+    <options>alert_by_email</options>
+    <if_matched_sid>101195</if_matched_sid>
+    <same_field>gcp.protoPayload.authenticationInfo.principalEmail</same_field>
+    <description>Google: 8+ failed sign-ins for $(gcp.protoPayload.authenticationInfo.principalEmail) in 5 minutes - password guessing</description>
+    <mitre><id>T1110.001</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101197" level="12">
+    <if_sid>101194</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)(suspiciousLogin\w*|accountDisabled\w+|govAttackWarning)$</field>
+    <description>Google flagged a sign-in as suspicious or disabled the account - $(gcp.protoPayload.methodName) for $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1078.004</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101198" level="10">
+    <options>alert_by_email</options>
+    <if_sid>101194</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)2sv(Disable|Unenroll)$</field>
+    <description>Google: 2-step verification switched off for $(gcp.protoPayload.authenticationInfo.principalEmail)</description>
+    <mitre><id>T1556.006</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <rule id="101199" level="8">
+    <if_sid>101194</if_sid>
+    <field name="gcp.protoPayload.methodName" type="pcre2">(?i)(passwordEdit|recoveryEmailEdit|recoveryPhoneEdit|recoverySecretQaEdit)$</field>
+    <description>Google: password or recovery details changed for $(gcp.protoPayload.authenticationInfo.principalEmail) - $(gcp.protoPayload.methodName)</description>
+    <mitre><id>T1098</id></mitre>
+    <group>gcp,</group>
+  </rule>
+
+  <!-- 2026-10-09: is Wazuh still receiving the Google Cloud logs? (wazuh-gcp-health.py -> logs/gcp_health.json) -->
+  <rule id="101190" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="gcp_health">^wazuh$</field>
+    <description>GCP collection health: event</description>
+  </rule>
+
+  <rule id="101191" level="12">
+    <if_sid>101190</if_sid>
+    <field name="health_status">^stopped$</field>
+    <description>GCP: Wazuh is NOT receiving Google Cloud logs for $(down_minutes)+ minutes - $(reason)</description>
+    <mitre><id>T1562.008</id></mitre>
+    <group>gcp,gcp_health,</group>
+  </rule>
+
+  <rule id="101192" level="5">
+    <if_sid>101190</if_sid>
+    <field name="health_status">^recovered$</field>
+    <description>GCP: Wazuh is receiving Google Cloud logs again (was down about $(down_minutes) minutes)</description>
+    <group>gcp,gcp_health,</group>
+  </rule>
+
+  <rule id="101193" level="3">
+    <if_sid>101190</if_sid>
+    <field name="health_status">^test$</field>
+    <description>GCP collection health: pipeline test event</description>
+    <group>gcp,gcp_health,</group>
+  </rule>
+
+  <!-- ============================ Microsoft 365 (any stock office365 rule as parent) ============================ -->
+  <rule id="101145" level="12">
+    <if_group>office365</if_group>
+    <field name="office365.Operation" type="pcre2">^(New-InboxRule|Set-InboxRule|UpdateInboxRules)$</field>
+    <field name="office365.Parameters" type="pcre2">ForwardTo|RedirectTo|ForwardAsAttachmentTo|DeleteMessage</field>
+    <description>Microsoft 365: inbox rule forwards or deletes mail for $(office365.UserId) - business email compromise pattern</description>
+    <mitre><id>T1114.003</id><id>T1564.008</id></mitre>
+  </rule>
+
+  <rule id="101146" level="12">
+    <if_group>office365</if_group>
+    <field name="office365.Operation" type="pcre2">^Set-Mailbox$</field>
+    <field name="office365.Parameters" type="pcre2">ForwardingSmtpAddress|ForwardingAddress|DeliverToMailboxAndForward</field>
+    <description>Microsoft 365: mailbox forwarding set by $(office365.UserId)</description>
+    <mitre><id>T1114.003</id></mitre>
+  </rule>
+
+  <rule id="101147" level="12">
+    <if_group>office365</if_group>
+    <field name="office365.Operation" type="pcre2">^Set-AdminAuditLogConfig$|^Set-MailboxAuditBypassAssociation$|^(Remove|Disable)-(AntiPhish|SafeLinks|SafeAttachment|MalwareFilter|HostedContentFilter)(Policy|Rule)$</field>
+    <description>Microsoft 365: audit logging or mail protection changed - $(office365.Operation) by $(office365.UserId)</description>
+    <mitre><id>T1562.008</id><id>T1562.001</id></mitre>
+  </rule>
+
+  <rule id="101148" level="10">
+    <options>alert_by_email</options>
+    <if_group>office365</if_group>
+    <field name="office365.Operation" type="pcre2">^(New|Set)-TransportRule$</field>
+    <description>Microsoft 365: mail flow rule created or changed by $(office365.UserId)</description>
+    <mitre><id>T1114.003</id></mitre>
+  </rule>
+
+  <rule id="101149" level="10">
+    <options>alert_by_email</options>
+    <if_sid>91711</if_sid>
+    <description>Microsoft 365: admin role granted by $(office365.UserId)</description>
+    <mitre><id>T1098.003</id></mitre>
+  </rule>
+
+  <rule id="101150" level="10">
+    <options>alert_by_email</options>
+    <if_group>office365</if_group>
+    <field name="office365.Operation" type="pcre2">^(Consent to application|Add OAuth2PermissionGrant|Add delegated permission grant|Add app role assignment grant to user)\.?$</field>
+    <description>Microsoft 365: application consent or permission grant by $(office365.UserId)</description>
+    <mitre><id>T1528</id></mitre>
+  </rule>
+
+  <rule id="101151" level="8">
+    <if_group>office365</if_group>
+    <field name="office365.Operation" type="pcre2">^(AnonymousLinkCreated|AnonymousLinkUpdated)$</field>
+    <description>Microsoft 365: anonymous sharing link created by $(office365.UserId)</description>
+    <mitre><id>T1567</id></mitre>
+  </rule>
+
+  <rule id="101152" level="10" frequency="30" timeframe="300">
+    <options>alert_by_email</options>
+    <if_matched_sid>91702</if_matched_sid>
+    <same_field>office365.UserId</same_field>
+    <description>Microsoft 365: 30+ files downloaded by $(office365.UserId) in 5 minutes - possible data theft</description>
+    <mitre><id>T1530</id></mitre>
+  </rule>
+
+  <rule id="101154" level="5">
+    <if_group>office365</if_group>
+    <field name="office365.Operation" type="pcre2">^UserLoginFailed$</field>
+    <description>Microsoft 365: failed login for $(office365.UserId) from $(office365.ClientIP)</description>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <rule id="101153" level="10" frequency="10" timeframe="120">
+    <options>alert_by_email</options>
+    <if_matched_sid>101154</if_matched_sid>
+    <same_field>office365.UserId</same_field>
+    <description>Microsoft 365: 10+ failed logins for $(office365.UserId) in 2 minutes - password guessing</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <rule id="101155" level="10">
+    <options>alert_by_email</options>
+    <if_group>office365</if_group>
+    <field name="office365.Operation" type="pcre2">^(SearchExported|SearchExportDownloaded|ViewedSearchExported)$</field>
+    <description>Microsoft 365: eDiscovery search results exported by $(office365.UserId)</description>
+    <mitre><id>T1114</id></mitre>
+  </rule>
+
+  <!-- ============================ GitHub (any stock github rule as parent) ============================ -->
+  <rule id="101160" level="12">
+    <if_group>github</if_group>
+    <field name="github.action" type="pcre2">^repo\.access$</field>
+    <field name="github.visibility" type="pcre2">^public$</field>
+    <description>GitHub: repository $(github.repo) made PUBLIC by $(github.actor)</description>
+    <mitre><id>T1567.001</id></mitre>
+  </rule>
+
+  <rule id="101161" level="10">
+    <options>alert_by_email</options>
+    <if_group>github</if_group>
+    <field name="github.action" type="pcre2">^protected_branch\.(destroy|policy_override|update_admin_enforced)$</field>
+    <description>GitHub: branch protection removed or overridden on $(github.repo) by $(github.actor)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+
+  <rule id="101162" level="12">
+    <if_group>github</if_group>
+    <field name="github.action" type="pcre2">^(secret_scanning|secret_scanning_push_protection|repository_secret_scanning|repository_secret_scanning_push_protection)\.disable$|^audit_log_streaming\.destroy$</field>
+    <description>GitHub: secret scanning or audit streaming switched off - $(github.action) by $(github.actor)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+
+  <rule id="101163" level="10">
+    <options>alert_by_email</options>
+    <if_group>github</if_group>
+    <field name="github.action" type="pcre2">^repo\.(destroy|transfer)$</field>
+    <description>GitHub: repository $(github.repo) deleted or transferred by $(github.actor)</description>
+    <mitre><id>T1485</id></mitre>
+  </rule>
+
+  <rule id="101164" level="8">
+    <if_group>github</if_group>
+    <field name="github.action" type="pcre2">^(repo\.add_deploy_key|public_key\.create|personal_access_token\.access_granted|org\.oauth_app_access_approved|integration_installation\.create)$</field>
+    <description>GitHub: new key, token or app access - $(github.action) by $(github.actor)</description>
+    <mitre><id>T1098.001</id></mitre>
+  </rule>
+
+</group>

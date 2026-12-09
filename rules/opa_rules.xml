@@ -1,0 +1,72 @@
+<!-- Task #49: Open Policy Agent (OPA) monitoring. IDs 101000-101009 -->
+<group name="opa,policy,">
+
+  <rule id="101000" level="3">
+    <decoded_as>json</decoded_as>
+    <location>/var/log/opa/opa.log</location>
+    <field name="msg">^Decision Log$</field>
+    <description>OPA: policy decision on $(path)</description>
+  </rule>
+
+  <rule id="101001" level="7">
+    <if_sid>101000</if_sid>
+    <field name="result">^false$</field>
+    <description>OPA: request denied by policy $(path) - user $(input.user.name) $(input.method) $(input.path)</description>
+    <mitre><id>T1078</id></mitre>
+    <group>access_denied,pci_dss_10.2.4,gdpr_IV_35.7.d,nist_800_53_AC.3,</group>
+  </rule>
+
+  <rule id="101002" level="8">
+    <if_sid>101000</if_sid>
+    <field name="result.allow">^false$</field>
+    <description>OPA: workload rejected by policy $(path): $(result.deny)</description>
+    <group>policy_violation,nist_800_53_CM.7,</group>
+  </rule>
+
+  <rule id="101003" level="10" frequency="8" timeframe="60">
+    <if_matched_sid>101001</if_matched_sid>
+    <same_field>input.user.name</same_field>
+    <description>OPA: repeated denials for user $(input.user.name) - possible probing or misused credentials</description>
+    <mitre><id>T1110</id></mitre>
+    <group>access_denied,pci_dss_10.2.4,nist_800_53_AC.7,</group>
+  </rule>
+
+  <rule id="101004" level="3">
+    <decoded_as>json</decoded_as>
+    <location>/var/log/opa/opa.log</location>
+    <field name="msg">^Received request</field>
+    <field name="req_path">^/v1/policies</field>
+    <description>OPA: policy API called ($(req_method) $(req_path))</description>
+  </rule>
+
+  <rule id="101005" level="10">
+    <if_sid>101004</if_sid>
+    <field name="req_method">^PUT$</field>
+    <description>OPA: policy created or replaced via API: $(req_path)</description>
+    <mitre><id>T1484</id></mitre>
+    <group>policy_changed,pci_dss_10.2.7,nist_800_53_CM.3,</group>
+  </rule>
+
+  <rule id="101006" level="12">
+    <if_sid>101004</if_sid>
+    <field name="req_method">^DELETE$</field>
+    <description>OPA: policy deleted via API: $(req_path)</description>
+    <mitre><id>T1562.001</id></mitre>
+    <group>policy_changed,pci_dss_10.2.7,nist_800_53_CM.3,</group>
+  </rule>
+
+  <rule id="101007" level="5">
+    <decoded_as>json</decoded_as>
+    <location>/var/log/opa/opa.log</location>
+    <field name="level">^error$</field>
+    <description>OPA: server error: $(msg)</description>
+  </rule>
+
+  <rule id="101008" level="4">
+    <decoded_as>json</decoded_as>
+    <location>/var/log/opa/opa.log</location>
+    <field name="msg">^Initializing server</field>
+    <description>OPA: server started</description>
+  </rule>
+
+</group>

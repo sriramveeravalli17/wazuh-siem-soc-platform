@@ -1,0 +1,94 @@
+<!-- Task #34 - USB devices. Approved pendrives: etc/lists/usb-approved-devices (key = disk serial number). -->
+<group name="usb_device,">
+
+  <!-- Windows: Microsoft-Windows-Partition/Diagnostic event 1006 is written each time a disk is connected or removed -->
+  <!-- parents 60009/60010: the stock severity rules (INFORMATION/WARNING) catch these events before a plain child of 60000 -->
+  <rule id="101040" level="0">
+    <if_sid>60000, 60009, 60010</if_sid>
+    <field name="win.system.channel">^Microsoft-Windows-Partition/Diagnostic$</field>
+    <options>no_full_log</options>
+    <description>Windows disk partition diagnostic events.</description>
+  </rule>
+
+  <!-- busType 7 = USB -->
+  <rule id="101041" level="3">
+    <if_sid>101040</if_sid>
+    <field name="win.system.eventID">^1006$</field>
+    <field name="win.eventdata.busType">^7$</field>
+    <options>no_full_log</options>
+    <description>USB storage device event: $(win.eventdata.manufacturer) $(win.eventdata.model), serial $(win.eventdata.serialNumber)</description>
+  </rule>
+
+  <!-- the removal event carries capacity 0 -->
+  <rule id="101042" level="3">
+    <if_sid>101041</if_sid>
+    <field name="win.eventdata.capacity">^0$</field>
+    <options>no_full_log</options>
+    <description>USB storage device removed: $(win.eventdata.manufacturer) $(win.eventdata.model), serial $(win.eventdata.serialNumber)</description>
+  </rule>
+
+  <rule id="101043" level="12">
+    <if_sid>101041</if_sid>
+    <field name="win.eventdata.capacity" negate="yes">^0$</field>
+    <options>no_full_log</options>
+    <description>Unapproved USB storage device connected: $(win.eventdata.manufacturer) $(win.eventdata.model), serial $(win.eventdata.serialNumber)</description>
+    <mitre>
+      <id>T1091</id>
+      <id>T1052.001</id>
+    </mitre>
+    <group>usb_unapproved,</group>
+  </rule>
+
+  <rule id="101044" level="3">
+    <if_sid>101043</if_sid>
+    <list field="win.eventdata.serialNumber" lookup="match_key">etc/lists/usb-approved-devices</list>
+    <options>no_full_log</options>
+    <description>Approved USB storage device connected: $(win.eventdata.manufacturer) $(win.eventdata.model), serial $(win.eventdata.serialNumber)</description>
+    <group>usb_approved,</group>
+  </rule>
+
+  <!-- Windows: Microsoft-Windows-Kernel-PnP/Configuration event 400 is written once, when a device is first installed -->
+  <rule id="101045" level="0">
+    <if_sid>60000, 60009, 60010</if_sid>
+    <field name="win.system.channel">^Microsoft-Windows-Kernel-PnP/Configuration$</field>
+    <options>no_full_log</options>
+    <description>Windows Plug and Play device configuration events.</description>
+  </rule>
+
+  <!-- a USB device that presents itself as a keyboard (class GUID 4d36e96b...) can type commands: BadUSB / Rubber Ducky -->
+  <rule id="101046" level="8">
+    <if_sid>101045</if_sid>
+    <field name="win.system.eventID">^400$</field>
+    <field name="win.eventdata.deviceInstanceId" type="pcre2">(?i)^HID\\VID_</field>
+    <field name="win.eventdata.classGuid" type="pcre2">(?i)4d36e96b-e325-11ce-bfc1-08002be10318</field>
+    <options>no_full_log</options>
+    <description>New USB keyboard installed for the first time: $(win.eventdata.deviceInstanceId) - confirm it is a real keyboard</description>
+    <mitre>
+      <id>T1200</id>
+    </mitre>
+    <group>usb_new_keyboard,</group>
+  </rule>
+
+  <!-- Linux servers: no USB storage is expected at all. Two rules because the kernel decoder only sets id "usb"
+       when the line carries a [timestamp]; journald lines do not. -->
+  <rule id="101048" level="12">
+    <decoded_as>kernel</decoded_as>
+    <match>USB Mass Storage device detected</match>
+    <description>USB storage device attached to a Linux host</description>
+    <mitre>
+      <id>T1091</id>
+    </mitre>
+    <group>usb_unapproved,</group>
+  </rule>
+
+  <rule id="101049" level="12">
+    <if_sid>81100</if_sid>
+    <match>USB Mass Storage device detected</match>
+    <description>USB storage device attached to a Linux host</description>
+    <mitre>
+      <id>T1091</id>
+    </mitre>
+    <group>usb_unapproved,</group>
+  </rule>
+
+</group>

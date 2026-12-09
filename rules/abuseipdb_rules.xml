@@ -1,0 +1,56 @@
+<!-- Task #16 AbuseIPDB (2026-09-29, round 16). Results come from integrations/custom-abuseipdb.py.
+     Children must stay below their parents in this file. -->
+<group name="abuseipdb,threat_intel,">
+
+  <!-- Outbound connection to a public IP seen by Sysmon (EID3). Level 3 so it becomes an alert and
+       reaches integratord; volume is kept low by the Sysmon config (only LOLBins / user-writable paths log EID3). -->
+  <rule id="100966" level="3">
+    <if_sid>61605</if_sid>
+    <field name="win.eventdata.destinationIp" type="pcre2">^(?!10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|22[4-9]\.|23\d\.|255\.|::1$|fe80:|f[cd][0-9a-f]{2}:|ff0)</field>
+    <description>Sysmon: $(win.eventdata.image) connected to public IP $(win.eventdata.destinationIp):$(win.eventdata.destinationPort)</description>
+    <options>no_email_alert</options>
+    <group>sysmon_outbound_public,</group>
+  </rule>
+
+  <rule id="100960" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="integration">^abuseipdb$</field>
+    <description>AbuseIPDB: lookup result</description>
+  </rule>
+
+  <rule id="100961" level="3">
+    <if_sid>100960</if_sid>
+    <field name="abuseipdb.abuseConfidenceScore">^0$</field>
+    <description>AbuseIPDB: $(abuseipdb.ipAddress) has no abuse reports (seen in rule $(abuseipdb.source.rule_id) on $(abuseipdb.source.agent_name))</description>
+    <options>no_email_alert</options>
+  </rule>
+
+  <rule id="100962" level="6">
+    <if_sid>100960</if_sid>
+    <field name="abuseipdb.abuseConfidenceScore" type="pcre2">^([1-9]|[1-4]\d)$</field>
+    <description>AbuseIPDB: $(abuseipdb.ipAddress) reported for abuse, confidence $(abuseipdb.abuseConfidenceScore)% (rule $(abuseipdb.source.rule_id) on $(abuseipdb.source.agent_name))</description>
+    <mitre><id>T1071</id></mitre>
+  </rule>
+
+  <rule id="100963" level="10">
+    <if_sid>100960</if_sid>
+    <field name="abuseipdb.abuseConfidenceScore" type="pcre2">^([5-8]\d)$</field>
+    <description>AbuseIPDB: $(abuseipdb.ipAddress) likely malicious, confidence $(abuseipdb.abuseConfidenceScore)%, $(abuseipdb.totalReports) reports (rule $(abuseipdb.source.rule_id) on $(abuseipdb.source.agent_name))</description>
+    <mitre><id>T1071</id></mitre>
+  </rule>
+
+  <rule id="100964" level="12">
+    <if_sid>100960</if_sid>
+    <field name="abuseipdb.abuseConfidenceScore" type="pcre2">^(9\d|100)$</field>
+    <description>AbuseIPDB: $(abuseipdb.ipAddress) known malicious, confidence $(abuseipdb.abuseConfidenceScore)%, $(abuseipdb.totalReports) reports (rule $(abuseipdb.source.rule_id) on $(abuseipdb.source.agent_name))</description>
+    <mitre><id>T1071</id></mitre>
+  </rule>
+
+  <!-- Successful login from an address with a 50%+ abuse score -->
+  <rule id="100965" level="13">
+    <if_sid>100963,100964</if_sid>
+    <field name="abuseipdb.auth_success">^yes$</field>
+    <description>AbuseIPDB: SUCCESSFUL LOGIN from abusive IP $(abuseipdb.ipAddress) (confidence $(abuseipdb.abuseConfidenceScore)%) on $(abuseipdb.source.agent_name)</description>
+    <mitre><id>T1078</id></mitre>
+  </rule>
+</group>
