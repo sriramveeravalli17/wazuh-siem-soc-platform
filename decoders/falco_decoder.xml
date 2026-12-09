@@ -1,8 +1,3 @@
-<!--
-  Falco -> journald -> Wazuh logcollector
-  journald wraps Falco's JSON in a syslog header; the parent matches the program
-  name and the child extracts the JSON payload.
--->
 <decoder name="falco">
   <program_name>^falco$</program_name>
 </decoder>
