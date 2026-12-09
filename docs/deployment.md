@@ -52,7 +52,7 @@ sudo systemctl enable --now falco-modern-bpf.service
 # in /etc/falco/falco.yaml: json_output: true
 ```
 
-**Windows**: install Sysmon with a community config (e.g. SwiftOnSecurity / Olaf Hartong), then apply `config/agent-windows-snippets.xml`.
+**Windows**: install Sysmon with a community config (e.g. SwiftOnSecurity / Olaf Hartong), then forward the `Microsoft-Windows-Sysmon/Operational` channel from the agent.
 
 **MariaDB**
 ```sql
@@ -69,12 +69,3 @@ curl -k -u admin -X PUT "https://<indexer>:9200/_plugins/_ism/policies/wazuh-ale
 ```
 
 Verify with `policy_id` right away. The `state` field only fills in after 30–48 minutes.
-
-## 6. Image allow-list
-
-```bash
-docker images --digests --format '{{.Repository}}@{{.Digest}}' | grep -v '<none>' \
-  | sudo tee /var/ossec/etc/lists/known-image-digests.txt
-sudo cp scripts/check-image-integrity.sh /var/ossec/integrations/
-```
-Rebuild the list after every legitimate image update, otherwise rule 100833 will false-positive.
