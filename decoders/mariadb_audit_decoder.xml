@@ -1,0 +1,14 @@
+<!--
+  MariaDB server_audit plugin (CSV, 10 fields):
+  timestamp,serverhost,username,host,connectionid,queryid,operation,database,'object',retcode
+  Table events carry no return code, hence (\d*)$ for retcode.
+-->
+<decoder name="mariadb-audit">
+  <prematch type="pcre2">^\d{8} \d{2}:\d{2}:\d{2},[^,]+,[^,]*,[^,]*,\d+,\d+,[A-Z_]+,</prematch>
+</decoder>
+
+<decoder name="mariadb-audit-fields">
+  <parent>mariadb-audit</parent>
+  <regex type="pcre2">^(\d{8} \d{2}:\d{2}:\d{2}),([^,]+),([^,]*),([^,]*),(\d+),(\d+),([A-Z_]+),([^,]*),'(.*)',(\d*)$</regex>
+  <order>db_timestamp,db_server,db_user,client_host,connection_id,query_id,db_operation,db_name,db_query,retcode</order>
+</decoder>
